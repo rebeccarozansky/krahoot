@@ -1,132 +1,81 @@
-// "Bubble Shuffle": eighth-note mallet melody, offbeat chords and a walking bass.
-const bars = [
-  { bass: 38, chord: [57, 61, 66], tune: [78, 0, 81, 83, 0, 78, 76, 0] },
-  { bass: 42, chord: [57, 61, 64], tune: [73, 0, 76, 0, 0, 73, 71, 69] },
-  { bass: 40, chord: [55, 59, 62], tune: [71, 0, 74, 76, 0, 79, 0, 76] },
-  { bass: 45, chord: [55, 61, 64], tune: [73, 0, 0, 69, 71, 73, 0, 76] },
-  { bass: 35, chord: [57, 62, 66], tune: [78, 0, 81, 83, 0, 86, 81, 0] },
-  { bass: 43, chord: [59, 62, 66], tune: [79, 0, 78, 0, 74, 0, 71, 0] },
-  { bass: 42, chord: [57, 62, 66], tune: [69, 0, 74, 78, 0, 74, 0, 81] },
-  { bass: 45, chord: [55, 61, 64], tune: [0, 76, 73, 71, 69, 0, 0, 73] },
-];
-const bpm = { home: 105, profile: 105, lobby: 112, question: 134, results: 108, podium: 122 };
-const frequency = note => 440 * 2 ** ((note - 69) / 12);
+// Each note: [MIDI key, start, length, level]. Times are in seconds.
+const sounds = {
+  question: [[57, 0, .5, .2], [62, .09, .5, .2], [66, .18, .55, .2], [69, .27, .9, .22]],
+  tick: [[64, 0, .11, .36], [52, 0, .13, .25]],
+  locked: [[62, 0, .16, .2], [69, .06, .24, .2]],
+  results: [[57, 0, .35, .13], [61, 0, .35, .11], [64, 0, .35, .11],
+    [50, .17, 1.1, .16], [62, .17, 1.1, .13], [66, .19, 1.1, .12], [69, .21, 1.2, .12]],
+  podium: [[50, 0, .7, .17], [57, .11, .6, .15], [62, .22, .6, .15], [66, .33, .6, .15],
+    [55, .5, .7, .15], [59, .5, .7, .11], [62, .5, .7, .11], [67, .5, .7, .12],
+    [50, .85, 1.7, .16], [57, .86, 1.7, .1], [62, .88, 1.7, .1], [66, .9, 1.7, .1], [69, .92, 1.7, .1], [74, .95, 1.6, .09]],
+};
 
-export class Soundtrack {
+export class Sounds {
   enabled = localStorage.getItem('krahoot-audio') !== 'off';
-  scene = 'home';
   quiet = false;
+  #volume = .3;
 
-  // Silent while another screen has the music. The person's own on/off choice is kept.
+  get volume() { return this.#volume; }
+  set volume(value) {
+    this.#volume = value;
+    this.fade();
+  }
+
+  // Silent while another screen has the sound. The person's own on/off choice is kept.
   set muted(quiet) {
-    if (quiet === this.quiet) return;
     this.quiet = quiet;
-    if (quiet) this.stop();
-    else if (this.ctx) this.unlock();
+    this.fade();
+  }
+
+  get level() { return this.enabled && !this.quiet ? this.#volume : 0; }
+
+  fade() {
+    if (this.ctx) this.master.gain.setTargetAtTime(this.level, this.ctx.currentTime, .03);
   }
 
   unlock() {
     if (!this.enabled || this.quiet || !window.AudioContext) return;
-    if (!this.ctx) {
-      this.ctx = new AudioContext();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = .38;
-      this.master.connect(this.ctx.destination);
-      this.noise = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * .08), this.ctx.sampleRate);
-      const samples = this.noise.getChannelData(0);
-      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-    }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
-    if (this.loop) return;
-    this.master.gain.setTargetAtTime(.38, this.ctx.currentTime, .015);
-    this.play();
-  }
-
-  stop() {
-    clearInterval(this.loop);
-    this.loop = null;
-    if (this.master) this.master.gain.setTargetAtTime(0, this.ctx.currentTime, .015);
+    if (!this.ctx) this.connect(new AudioContext());
+    if (this.ctx.state !== 'running') this.ctx.resume();
+    this.fade();
   }
 
   toggle() {
     this.enabled = !this.enabled;
     localStorage.setItem('krahoot-audio', this.enabled ? 'on' : 'off');
-    if (this.enabled) this.unlock();
-    else this.stop();
+    this.unlock();
+    this.fade();
   }
 
-  change(scene) {
-    if (scene === this.scene) return;
-    this.scene = scene;
-    if (this.loop) this.play();
+  // notes -> low-pass (plus a faint echo) -> limiter -> volume
+  connect(ctx) {
+    this.ctx = ctx;
+    this.input = new BiquadFilterNode(ctx, { frequency: 1300, Q: -3 });
+    const limiter = new DynamicsCompressorNode(ctx, { threshold: -9, knee: 6, ratio: 20, attack: .002, release: .15 });
+    this.master = new GainNode(ctx, { gain: this.level });
+    const echo = new DelayNode(ctx, { delayTime: .13 });
+    const feedback = new GainNode(ctx, { gain: .22 });
+    this.input.connect(limiter).connect(this.master).connect(ctx.destination);
+    this.input.connect(echo).connect(feedback).connect(echo);
+    feedback.connect(limiter);
   }
 
-  voice(source, time, duration, level) {
-    const volume = this.ctx.createGain();
-    volume.gain.setValueAtTime(.0001, time);
-    volume.gain.exponentialRampToValueAtTime(level, time + .009);
-    volume.gain.exponentialRampToValueAtTime(.0001, time + duration);
-    source.connect(volume).connect(this.master);
-    source.start(time);
-    source.stop(time + duration);
+  play(name) {
+    if (this.level && this.ctx?.state === 'running') this.schedule(name);
   }
 
-  note(key, time, duration, level, type = 'sine') {
-    const osc = this.ctx.createOscillator();
-    osc.type = type;
-    osc.frequency.value = frequency(key);
-    this.voice(osc, time, duration, level);
-  }
-
-  beat(step, time) {
-    const i = step % 8;
-    const fast = this.scene === 'question';
-    const bar = Math.floor(step / 8);
-    const { bass, chord, tune } = bars[(bar + (fast ? 4 : 0)) % bars.length];
-    if (i === 0 || i === 4) {
-      const kick = this.ctx.createOscillator();
-      kick.frequency.setValueAtTime(134, time);
-      kick.frequency.exponentialRampToValueAtTime(43, time + .1);
-      this.voice(kick, time, .22, .3);
+  schedule(name) {
+    for (const [key, start, length, level] of sounds[name]) {
+      const time = this.ctx.currentTime + .01 + start;
+      const osc = new OscillatorNode(this.ctx, { type: 'triangle', frequency: 440 * 2 ** ((key - 69) / 12) });
+      const shape = new GainNode(this.ctx, { gain: 0 });
+      const attack = Math.min(.015, length / 20);
+      shape.gain.setValueAtTime(0, time);
+      shape.gain.linearRampToValueAtTime(level, time + attack);
+      shape.gain.setTargetAtTime(0, time + attack, length / 8);
+      osc.connect(shape).connect(this.input);
+      osc.start(time);
+      osc.stop(time + length);
     }
-    if ([0, 3, 4, 6].includes(i)) {
-      this.note(bass + [0, 0, 0, 7, 12, 0, 7][i], time, .38, .21, 'triangle');
-    }
-    if (i % 2 || i === 2 || i === 6) {
-      const shaker = this.ctx.createBufferSource();
-      shaker.buffer = this.noise;
-      this.voice(shaker, time, .068, i % 2 ? .028 : .064);
-    }
-    if (i === 1 || i === 5) {
-      for (const key of chord) this.note(key, time, .21, .052, 'triangle');
-    }
-    const melody = fast ? chord[(step + bar) % 3] + 12 : tune[i];
-    if (melody) {
-      this.note(melody, time, .46, .13);
-      this.note(melody + 12, time, .13, .054);
-      this.note(melody, time + .16, .25, .023);
-    }
-  }
-
-  play() {
-    clearInterval(this.loop);
-    let step = 0;
-    let time = this.ctx.currentTime + .05;
-    if (this.scene === 'results' || this.scene === 'podium') {
-      const bells = this.scene === 'podium' ? [62, 69, 74, 78, 81, 86] : [74, 78, 81];
-      for (const key of bells) {
-        this.note(key, time, .85, .22);
-        time += .11;
-      }
-      time += .28;
-    }
-    // Schedule just ahead of playback so UI work doesn't change the rhythm.
-    this.loop = setInterval(() => {
-      if (time < this.ctx.currentTime) time = this.ctx.currentTime;
-      while (time < this.ctx.currentTime + .12) {
-        this.beat(step++, time);
-        time += 30 / bpm[this.scene];
-      }
-    }, 40);
   }
 }

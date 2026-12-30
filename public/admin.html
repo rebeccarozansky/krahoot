@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#17091f">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <title>Krahoot host controls</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/admin.css">
+    <script type="module" src="/admin.js"></script>
+  </head>
+  <body>
+    <p id="connection" role="status">Connecting...</p>
+
+    <form id="key" hidden>
+      <h1>Host controls</h1>
+      <label for="key-field">Admin key or link</label>
+      <div class="pair">
+        <input id="key-field" name="key" type="text" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button class="strong">Open controls</button>
+      </div>
+      <p id="key-error" class="error" role="alert"></p>
+    </form>
+
+    <main hidden>
+      <div class="side">
+        <section id="now">
+          <div class="heading">
+            <h1 id="phase"></h1>
+            <b id="clock" role="timer" aria-label="Seconds left"></b>
+          </div>
+          <p id="prompt"></p>
+          <div id="refused" hidden>
+            <h2>Refused answers</h2>
+            <ol></ol>
+          </div>
+          <p id="status"></p>
+          <p id="guest" hidden>A guest is hosting this game. It becomes yours when you start it, move it on or put it on the TV.</p>
+          <dl id="join">
+            <div id="pin"><dt>Game PIN</dt><dd></dd></div>
+            <div id="address"><dt>Join at</dt><dd></dd></div>
+          </dl>
+          <div id="outside-line" data-errors hidden>
+            <label class="line">
+              <span>Let people join without the Wi-Fi</span>
+              <input id="outside" type="checkbox" role="switch">
+            </label>
+          </div>
+          <div id="main-action" data-errors><button id="main" class="strong"></button></div>
+        </section>
+
+        <section data-errors>
+          <h2><label for="volume">Sound</label></h2>
+          <div class="line">
+            <input id="volume" type="range" min="0" max="100" step="5">
+            <output id="level" for="volume"></output>
+            <button id="mute">Mute</button>
+          </div>
+        </section>
+
+        <section data-errors>
+          <h2>TV</h2>
+          <div class="line">
+            <p id="tv-status"></p>
+            <button id="tv"></button>
+          </div>
+        </section>
+
+        <section data-errors>
+          <h2><label for="banner">Message on the TV</label></h2>
+          <form id="banner-form" class="pair">
+            <input id="banner" name="text" type="text" maxlength="80" required autocomplete="off" enterkeyhint="send">
+            <button>Show</button>
+            <button type="button" id="clear">Clear</button>
+          </form>
+          <p id="banner-now"></p>
+        </section>
+
+        <section id="game" data-errors>
+          <h2>Game</h2>
+          <label class="line">
+            <span>Go to the next question 10 seconds after the results</span>
+            <input id="auto" type="checkbox" role="switch">
+          </label>
+          <form id="settings">
+            <label>Questions about <select name="pack"></select></label>
+            <label>Questions <select name="length"></select></label>
+            <label>Seconds each <select name="seconds"></select></label>
+          </form>
+          <button id="end" class="danger">End game</button>
+        </section>
+      </div>
+
+      <section id="players" data-errors>
+        <div class="heading">
+          <h2>Players <span id="count"></span></h2>
+          <button id="bot">Add bot</button>
+        </div>
+        <ol id="list"></ol>
+        <p id="empty">Nobody has joined yet.</p>
+      </section>
+    </main>
+    <noscript>Turn on JavaScript to control the game.</noscript>
+  </body>
+</html>

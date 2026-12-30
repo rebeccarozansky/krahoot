@@ -20,6 +20,14 @@ PATH="$PWD/.node/bin:$PATH" npm ci --omit=dev --ignore-scripts --no-fund --no-au
 .venv/bin/pip install -q PyChromecast==14.1.1
 # Which TV to use. List them with: ~/krahoot/.venv/bin/python ~/krahoot/pi/cast.py --list
 [ -f tv.env ] || echo 'CAST_NAME="Living Room"' > tv.env
+# The password in the admin link. Delete the line and deploy again for a new one.
+grep -q '^ADMIN_KEY=.' tv.env || printf '\nADMIN_KEY=%s\n' "$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" >> tv.env
+# Where people outside the Wi-Fi join. Only works while Funnel is on: see pi/README.md. Leave it empty for never.
+if ! grep -q '^PUBLIC_URL=' tv.env; then
+  name=$(tailscale status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))') || name=
+  if [ -n "$name" ]; then echo "PUBLIC_URL=https://$name" >> tv.env; fi
+fi
+chmod 600 tv.env
 mkdir -p ~/.config/systemd/user
 cp pi/krahoot.service ~/.config/systemd/user/
 systemctl --user daemon-reload
@@ -27,4 +35,9 @@ systemctl --user enable -q krahoot
 systemctl --user restart krahoot
 sleep 2
 systemctl --user is-active krahoot
+address=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+echo "Admin page, for you only: http://$address:4317/admin#$(sed -n 's/^ADMIN_KEY=//p' tv.env | tail -n 1)"
+if grep -q '^PUBLIC_URL=.' tv.env && ! tailscale funnel status 2>/dev/null | grep -q 4318; then
+  echo "Funnel is off, so the join link won't work for anybody. Turn it on, or turn off joining from outside on the admin page."
+fi
 REMOTE

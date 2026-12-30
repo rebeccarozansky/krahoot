@@ -23,12 +23,25 @@ export const escapeText = text => String(text).replaceAll('&', '&amp;').replaceA
 
 const score = points => points.toLocaleString('en-US');
 const formatPin = pin => `${pin.slice(0, 3)} ${pin.slice(3)}`;
+// An address too long for its line breaks after a dot.
+const address = link => escapeText(new URL(link).host).replaceAll('.', '.<wbr>');
 const button = (action, label, style = 'button primary') =>
   `<button type="button" class="${style}" data-action="${action}">${label}</button>`;
 
 function avatar(type) {
-  return `<span class="avatar" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="/avatars.svg#${type}"/></svg></span>`;
+  return `<span class="avatar ${type}" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="/avatars.svg#${type}"/></svg></span>`;
 }
+
+// Sizes for text that fills its block: --fit from the amount of text, --word from the longest word (M and W are wide).
+const fit = text => `--fit:${(1 / Math.sqrt(Math.max(text.length, 5))).toFixed(3)};--word:${
+  (1 / Math.max(4, ...text.split(/[\s-]+/).map(word => word.length + (word.match(/[mw]/gi)?.length ?? 0) * .45))).toFixed(3)}`;
+
+// The o's of the logo. Every step of the scale has a pair, looking its own way.
+const eyes = (i = 0) => {
+  const [x, y] = [[7, 6], [-8, 4], [6, -8], [-6, -7]][i % 4];
+  return `<svg class="eyes" viewBox="0 0 124 60" aria-hidden="true"><g fill="#fff"><circle cx="30" cy="30" r="30"/><circle cx="94" cy="30" r="30"/></g>
+    <g fill="#17091f"><circle cx="${30 + x}" cy="${30 + y}" r="14"/><circle cx="${94 + x}" cy="${30 + y}" r="14"/></g></svg>`;
+};
 
 function name(player) {
   return `<span class="player-name">${escapeText(player.name)}</span>${player.bot
@@ -45,39 +58,43 @@ export function navigation(screen, host, canCast) {
 
 export function waitingTv(link) {
   return `<section class="hero">
-    <div class="intro"><h1><img src="/logo.svg" alt="Krahoot"></h1></div>
-    ${link ? `<div class="panel tv-start">
+    <h1><img src="/logo.svg" alt="Krahoot"></h1>
+    ${link ? `<div class="tv-start">
       <img src="/qr/home" alt="" class="qr">
-      <p>To start a game, open<br><strong>${escapeText(new URL(link).host)}</strong></p>
+      <p>To start a game, open <strong>${escapeText(new URL(link).host)}</strong></p>
     </div>` : ''}
+    ${avatar('Puffer')}
   </section>`;
 }
 
-export function home() {
+// Only people on the Wi-Fi can start games.
+export function home(canHost) {
   return `<section class="hero">
     <div class="intro">
       <h1><img src="/logo.svg" alt="Krahoot"></h1>
       <p class="tagline">Rarer answers. Bigger scores.</p>
     </div>
-    <div class="panel join-panel">
+    <div class="join-panel">
       <form id="pin-form">
         <input type="text" id="pin" aria-label="Game PIN" name="pin" placeholder="Game PIN"
           inputmode="numeric" autocomplete="off" enterkeyhint="go" maxlength="7">
         <p class="error" role="alert" hidden></p>
         <button class="button primary">Join game</button>
       </form>
-      <div class="other-ways">
+      ${canHost ? `<div class="other-ways">
         ${button('host', 'Host a game', 'button secondary')}
         ${button('solo', 'Play solo', 'button secondary')}
-      </div>
+      </div>` : ''}
     </div>
+    ${avatar('Puffer')}
   </section>`;
 }
 
 export function profile(pin, host = false) {
-  return `<form id="profile-form" class="profile${host ? '' : ' panel'}">
+  return `<form id="profile-form" class="profile">
     <h1 id="${host ? 'dialog-title' : 'join-title'}">${host ? 'Play as host' : 'Join game'}</h1>
-    ${host ? '' : `<p class="muted">Game PIN: ${formatPin(pin)}</p>`}
+    ${host ? '' : `<p class="muted">Game PIN: ${formatPin(pin)}</p>
+      <div class="preview" aria-hidden="true">${avatars.map(avatar).join('')}</div>`}
     <input name="name" type="text" placeholder="Your nickname" maxlength="${nameLimit}" aria-label="Your nickname"
       required autocomplete="off" enterkeyhint="go">
     <fieldset>
@@ -101,18 +118,27 @@ export function roster(s) {
     </div>`).join('') : '<p class="muted waiting">Waiting for players</p>';
 }
 
+// On the TV everyone has to be in view: the biggest of seven sizes that still fits.
+export function fitRoster() {
+  const node = document.querySelector('.roster');
+  if (!node) return;
+  let size = 0;
+  do node.dataset.size = size; while (node.scrollHeight > node.clientHeight && ++size < 7);
+}
+
 export function lobby(s, settings) {
   return `<section class="lobby">
     <h1 class="page-title">${s.solo ? 'Solo game' : s.host || s.tv ? 'Game lobby' : "You're in!"}</h1>
-    ${s.link ? `<div class="panel invitation">
+    ${s.link ? `<div class="invitation">
       <div class="pin-details">
-        <p>Join at <strong>${escapeText(new URL(s.link).host)}</strong></p>
+        <p>Scan the code, or go to <strong>${address(s.link)}</strong></p>
         <div class="game-pin"><span>Game PIN</span><b>${formatPin(s.pin)}</b></div>
         ${button('copy', `${icon('copy', 17)} Copy invite link`, 'text-button')}
       </div>
-      <img src="/qr/${s.pin}" alt="Scan to join game ${s.pin}" class="qr">
+      <img src="/qr/${s.pin}?${new URL(s.link).host}" alt="Scan to join game ${s.pin}" class="qr">
     </div>` : `<p class="subheading">${s.solo ? 'Beat five bots with your rarest answers.' : `Game PIN: ${formatPin(s.pin)}`}</p>`}
-    <div class="panel guest-panel">
+    ${s.me && !s.host ? `<div class="me">${avatar(s.me.avatar)}${name(s.me)}</div>` : ''}
+    <div class="guest-panel">
       <div class="roster-heading">
         <h2>Players <span id="player-count">${s.size}</span></h2>
         ${s.host && !s.solo ? `<div class="roster-actions">
@@ -122,7 +148,7 @@ export function lobby(s, settings) {
       </div>
       <div class="roster" aria-live="polite">${roster(s)}</div>
       ${s.host ? `<form id="settings" class="settings">
-        <select name="pack" aria-label="Questions about">${options(packs, settings.pack)}</select>
+        <select name="pack" aria-label="Kind of questions">${options(packs, settings.pack)}</select>
         <select name="length" aria-label="Number of questions">${options(lengths, settings.length, 'questions')}</select>
         <select name="seconds" aria-label="Seconds per question">${options(durations, settings.seconds, 'seconds')}</select>
         <button class="button primary" ${s.roster.some(p => p.online) ? '' : 'disabled'}>Start game</button>
@@ -131,16 +157,18 @@ export function lobby(s, settings) {
   </section>`;
 }
 
-function rarityScale() {
-  return `<div class="scale" aria-label="Points per rarity">${tiers.map((tier, i) => `
+function rarityScale(double) {
+  return `<div class="scale" role="group" aria-label="Points per rarity">${tiers.map((tier, i) => `
     <div class="tier t${i}">
-      <b>${tier.name}</b><strong>+${score(tier.points)}</strong>
+      <b>${tier.name}</b><strong>+${score(tier.points * (double ? 2 : 1))}</strong>${eyes(i)}
     </div>`).join('')}</div>`;
 }
 
+const doubled = s => s.double ? '<mark>Double points</mark> ' : '';
+
 function answerArea(s) {
   if (!s.me) return '<p class="muted waiting">Waiting for answers on player devices</p>';
-  if (s.me.answer) return `<p class="locked">${icon('check')} Locked in: ${escapeText(s.me.answer)}</p>`;
+  if (s.me.answer) return `<p class="locked">${eyes(1)}${icon('check')} Locked in <b style="${fit(s.me.answer)}">${escapeText(s.me.answer)}</b></p>`;
   return `<form id="answer-form">
     <input name="answer" type="text" aria-label="Your answer" placeholder="Type your answer" maxlength="80"
       enterkeyhint="send" autocomplete="off" autocorrect="off" spellcheck="false" required>
@@ -150,62 +178,88 @@ function answerArea(s) {
 }
 
 export function question(s) {
-  return `<section class="round">
+  return `<section class="round q${s.number % 3}">
     <div class="question-info">
       <b>Question ${s.number} of ${s.rounds}</b>
-      <span id="timer" role="timer" aria-label="Seconds remaining"><b>${s.seconds}</b></span>
       <b><span id="answers">${s.locked}/${s.size}</span> answered</b>
+      ${s.tv ? `<p class="late">Join at <b>${address(s.link)}</b><br>with PIN <b>${formatPin(s.pin)}</b></p>` : ''}
+      <span id="timer" role="timer" aria-label="Seconds remaining"><b>${s.seconds}</b></span>
     </div>
-    <div class="panel question-card">
-      <h1>${escapeText(s.prompt)}</h1>
+    <div class="question-card">
+      <h1 style="${fit(s.prompt)}">${escapeText(s.prompt)}</h1>
+      <p class="hint">${doubled(s)}Say the same as someone else and you split the points.</p>
       <div id="answer-area">${answerArea(s)}</div>
     </div>
-    ${rarityScale()}
+    ${rarityScale(s.double)}
     <div class="question-footer">
       ${s.me ? `<div class="my-score">${avatar(s.me.avatar)} ${name(s.me)} <b>${score(s.me.score)} pts</b></div>` : ''}
       ${s.host ? button('reveal', 'End question', 'tool') : ''}
     </div>
-    ${s.tv ? `<p class="late">Just arrived? Join at <b>${escapeText(new URL(s.link).host)}</b> with PIN <b>${formatPin(s.pin)}</b></p>` : ''}
   </section>`;
 }
 
 export function updateRound(s) {
-  document.querySelector('#answers').textContent = `${s.locked}/${s.size}`;
+  const answers = document.querySelector('#answers');
+  const text = `${s.locked}/${s.size}`;
+  if (answers.textContent !== text && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    answers.animate([{ transform: 'scale(1.2)' }, { transform: 'none' }], 250);
+  }
+  answers.textContent = text;
+  // The admin can change scores at any time.
+  if (s.me) document.querySelector('.my-score > b').textContent = `${score(s.me.score)} pts`;
   if (s.me?.answer && document.querySelector('#answer-form')) {
     document.querySelector('#answer-area').innerHTML = answerArea(s);
   }
 }
 
-function board(title, players, me, rare = false) {
-  return `<section class="panel board">
+function board(kind, title, rows, empty) {
+  return `<section class="board ${kind}">
     <h2>${title}</h2>
-    ${players.length ? `<ol>${players.map((p, i) => `
-      <li class="row ${p.id === me?.id ? 'you' : ''}">
-        <span class="rank">${i + 1}</span>${avatar(p.avatar)}
-        <div class="row-details"><span>${name(p)}</span>${rare ? `<b ${p.text.length > 18 ? 'class="long"' : ''}>${escapeText(p.text)}</b>` : ''}</div>
-        ${rare ? `<div class="gain tier t${p.tier}">${tiers[p.tier].name}<strong>+${score(p.points)}</strong></div>`
-          : `<b class="points">${score(p.score)} <small>pts</small></b>`}
-      </li>`).join('')}</ol>` : '<p class="muted no-answers">No answers locked in this time.</p>'}
+    ${rows.length ? `<ol>${rows.join('')}</ol>` : `<p class="no-answers">${eyes()}${empty}</p>`}
   </section>`;
+}
+
+const scoreRow = (p, i, s) => `
+  <li class="row ${p.id === s.me?.id ? 'you' : ''}">
+    <span class="rank">${i + 1}</span>${avatar(p.avatar)}
+    <div class="row-details"><span>${name(p)}</span></div>
+    <b class="points">${score(p.score)} <small>pts</small></b>
+  </li>`;
+
+const answerRow = (p, i, s) => `
+  <li class="row answer t${p.tier} ${p.id === s.me?.id || p.text === s.me?.pick?.text ? 'you' : ''}" style="--wait:${(s.rarest.length - 1 - i) * .35}s">
+    <div class="row-details">
+      <span>${avatar(p.avatar)}${name(p)}${p.others ? ` <span class="others">and ${p.others} ${p.others === 1 ? 'other' : 'others'}</span>` : ''}</span>
+      <b style="${fit(p.text)}">${escapeText(p.text)}</b>
+    </div>
+    <div class="gain">${tiers[p.tier].name}<strong>+${score(p.points)}${p.others ? ' <small>each</small>' : ''}</strong></div>
+  </li>`;
+
+// The first thing on a player's own phone: what they got.
+function resultNote(s) {
+  const pick = s.me.pick;
+  return `<div class="result-note ${pick ? `t${pick.tier}` : ''} ${pick?.points ? '' : 'missed'}">
+    ${eyes()}
+    <strong style="--chars:${score(pick?.points ?? 0).length + 1}">+${score(pick?.points ?? 0)}</strong>
+    <p>${pick ? `Your answer: <b>${escapeText(pick.text)}</b> (${tiers[pick.tier].name})` : 'No answer'}</p>
+    <p>You are <b>#${s.me.place} of ${s.size}</b></p>
+  </div>`;
 }
 
 export function results(s) {
   const last = s.number === s.rounds;
-  const pick = s.me?.pick;
   return `<section class="results">
-    <h1 class="page-title">Round ${s.number} results</h1>
-    <p class="subheading">${escapeText(s.prompt)}</p>
+    ${s.me ? resultNote(s) : ''}
+    <h1 class="page-title">Round ${s.number} results ${doubled(s)}</h1>
+    <p class="subheading" style="${fit(s.prompt)}">${escapeText(s.prompt)}</p>
     <div class="boards">
-      ${board('Total scores', s.leaders, s.me)}
-      ${board('Rarest answers', s.rarest, s.me, true)}
+      ${board('main', 'Best answers', s.rarest.map((p, i) => answerRow(p, i, s)), 'No answers locked in this time.')}
+      ${board('totals', 'Total scores', s.leaders.map((p, i) => scoreRow(p, i, s)))}
     </div>
-    <div class="result-note">
-      ${s.me ? `<span>Your answer: <b>${pick ? `${escapeText(pick.text)}, ${tiers[pick.tier].name} +${score(pick.points)}` : 'No answer +0'}</b></span>` : ''}
-      ${s.me ? `<span>You are <b>#${s.me.place} of ${s.size}</b></span>` : ''}
-      ${pick?.text === s.example ? '' : `<span>Legendary answer: <b>${escapeText(s.example)}</b></span>`}
-    </div>
-    ${s.host ? button('next', `${last ? 'Show podium' : 'Next question'}`, 'button primary proceed')
-      : '<p class="waiting">Waiting for the host</p>'}
+    ${!s.example || s.me?.pick?.text === s.example ? '' : `<p class="example">Legendary answer: <b>${escapeText(s.example)}</b></p>`}
+    ${s.host ? button('next', last ? 'Show podium' : 'Next question', 'button primary proceed') : ''}
+    ${s.auto ? `<p class="waiting">${last ? 'The podium' : 'The next question'} is coming</p>`
+      : s.host ? '' : '<p class="waiting">Waiting for the host</p>'}
   </section>`;
 }
 
@@ -213,13 +267,12 @@ function podiumStep(player, place) {
   if (!player) return '';
   return `<li class="step place-${place}" aria-label="Place ${place}">
     ${avatar(player.avatar)}
-    <span class="winner-name">${name(player)}</span>
-    <div class="stand"><b>${place}</b><strong>${score(player.score)} pts</strong></div>
+    <div class="stand"><span class="winner-name" style="${fit(player.name)}">${name(player)}</span><b>${place}</b><strong>${score(player.score)} pts</strong></div>
   </li>`;
 }
 
 function confetti() {
-  const pieces = Array.from({ length: 48 }, (_, i) => `<i style="left:${(19 * i) % 100}%;--delay:${i % 13 * .22}s;--color:var(--confetti-${i % 4})"></i>`).join('');
+  const pieces = Array.from({ length: 36 }, (_, i) => `<i style="left:${(19 * i) % 100}%;--delay:${i % 13 * .22}s;--color:var(--confetti-${i % 4})"></i>`).join('');
   return `<div class="confetti" aria-hidden="true">${pieces}</div>`;
 }
 
@@ -235,8 +288,8 @@ export function happyNewYear(year) {
 
 export function podium(s) {
   const [first, second, third, ...others] = s.leaders;
-  return `${confetti()}
-    <section class="podium">
+  return `<section class="podium">
+      ${confetti()}
       <h1 class="page-title">Final podium</h1>
       <ol class="steps">${podiumStep(second, 2)}${podiumStep(first, 1)}${podiumStep(third, 3)}</ol>
       <div class="runners">${others.map((p, i) =>
@@ -252,11 +305,11 @@ export const closeButton = `<button class="close-dialog" data-action="close" ari
 export function help() {
   return `<h2 id="dialog-title">How to play</h2>
     <div class="instructions">
-      <p><b>Get together.</b> Share the game PIN or QR code with players on the same Wi-Fi. Use Play too to join as host, or play solo against five bots.</p>
-      <p><b>Think of a rare answer.</b> Type one answer before time runs out. If it's not on the game's list, try again!</p>
+      <p><b>Get together.</b> Scan the QR code on the TV, or type in the game PIN.</p>
+      <p><b>Type a rare answer.</b> Everyone gets the same prompt, like "Name something that beeps." The rarer your answer, the more it's worth. If it's not on the list, try another.</p>
+      <p><b>Be the only one.</b> Say the same as someone else and you split the points.</p>
       ${rarityScale()}
-      <p><b>Rarity earns points.</b> Each answer has a preset value. Matching answers earn the same points. Speed only breaks ties.</p>
-      <p>After each round, see the five highest totals and five rarest answers. Highest total wins!</p>
+      <p><b>Finish strong.</b> The last question is worth double points. The highest total wins, and speed only breaks ties.</p>
     </div>
     ${button('close', 'Got it')}`;
 }

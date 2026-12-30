@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { on, once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { WebSocket } from 'ws';
 import { Game } from '../game.js';
-import { deal, questions } from '../questions.js';
-import { packs } from '../public/rules.js';
+import { closest, deal, normalize, questions } from '../questions.js';
+import { lengths, packs } from '../public/rules.js';
 import { createGameServer } from '../server.js';
 
 test('answers are validated before locking, score once, and stay private until reveal', () => {
@@ -12,12 +14,12 @@ test('answers are validated before locking, score once, and stay private until r
   const a = game.add('Sky', 'Starfish');
   const b = game.add('Pip', 'Whale');
   game.start(3, 15, 0);
-  game.question = questions.find(q => q.prompt.includes('five oceans'));
+  game.question = questions.find(q => q.prompt.includes('2026 World Cup'));
   assert.throws(() => game.lock(a, 'Baltic Sea', 120), /Try another/);
-  game.lock(a, 'the ANTARCTIC ocean ', 200);
-  assert.throws(() => game.lock(a, 'Pacific', 250), /one answer/);
-  assert.throws(() => game.lock(b, 'Pacific', 15000), /Time is up/);
-  assert.doesNotMatch(JSON.stringify(game.view(b)), /Southern|Legendary|1000/);
+  game.lock(a, 'the cape VERDE ', 200);
+  assert.throws(() => game.lock(a, 'Brazil', 250), /one answer/);
+  assert.throws(() => game.lock(b, 'Brazil', game.endsAt), /Time is up/);
+  assert.doesNotMatch(JSON.stringify(game.view(b)), /Cape Verde|Legendary|1000/);
   game.reveal();
   assert.equal(game.view(a).me.score, 1000);
   assert.equal(game.view(b).me.score, 0);
@@ -28,7 +30,7 @@ test('answers are validated before locking, score once, and stay private until r
 test('round and cumulative top fives diverge, break ties by time, and lead to a final podium', () => {
   const game = new Game();
   for (let i = 0; i < 7; i++) game.add(`Guest${i}`, 'Jelly');
-  game.start(3, 30, 0);
+  game.start(3, 25, 0, 'All topics');
   const play = tiers => {
     for (const [i, tier] of tiers.entries()) {
       game.lock(game.players[i], game.question.groups[tier][0].text, game.started + 100 - i);
@@ -36,42 +38,165 @@ test('round and cumulative top fives diverge, break ties by time, and lead to a 
     game.reveal();
   };
   play([4, 4, 3, 2, 1, 0, 0]);
-  assert.equal(game.view().leaders[0].name, 'Guest1');
+  // Two people split the Legendary, so the Epic was worth more. The faster of the two gets the row.
+  assert.deepEqual(game.view().rarest.map(r => [r.name, r.points, r.others]),
+    [['Guest2', 750, 0], ['Guest3', 500, 0], ['Guest1', 500, 1], ['Guest4', 250, 0], ['Guest6', 50, 1]]);
+  assert.equal(game.view(game.players[0]).me.pick.points, 500);
   game.next(31000);
   play([3, 0, 1, 0, 2, 2, 4]);
-  const { leaders, rarest } = game.view();
-  assert.deepEqual(leaders.map(p => p.score), [1750, 1100, 1100, 1000, 750]);
-  assert.deepEqual(rarest.map(p => p.name), ['Guest6', 'Guest0', 'Guest5', 'Guest4', 'Guest2']);
+  const { leaders, double } = game.view();
+  assert.deepEqual(leaders.map(p => [p.name, p.score]),
+    [['Guest0', 1250], ['Guest6', 1050], ['Guest2', 1000], ['Guest3', 550], ['Guest1', 550]]);
+  assert.equal(double, false);
   game.next(62000);
+  assert.equal(game.view().double, true);
   play([0, 4, 1, 0, 0, 2, 1]);
+  // Three people on a Common get 40 each, twice that in the last question.
+  assert.equal(game.view(game.players[0]).me.pick.points, 80);
   game.next(93000);
   assert.equal(game.phase, 'podium');
   assert.equal(game.view().leaders[0].name, 'Guest1');
-  assert.equal(game.view(game.players[1]).me.score, 2100);
+  assert.equal(game.view(game.players[1]).me.score, 2550);
   game.replay();
   assert.equal(game.view(game.players[1]).me.score, 0);
 });
 
-test('a pack only deals its own topic, and a room gets new questions until they run out', () => {
-  const used = new Set();
-  const first = deal(10, packs[0], used);
-  const second = deal(10, packs[0], used);
-  assert.equal(new Set([...first, ...second]).size, 20);
-  assert.ok(deal(10, 'New Year').every(q => q.topic === 'New Year'));
-  for (let i = 0; i < 20; i++) assert.equal(new Set(deal(10, packs[0], used)).size, 10);
+test('an accepted answer counts for everyone who gave it, once, and only this round', () => {
+  for (const double of [false, true]) {
+    for (const during of ['question', 'results']) {
+      const game = new Game();
+      const [a, b, c, d] = ['A', 'B', 'C', 'D'].map(name => game.add(name, 'Jelly'));
+      game.start(3, 15, 0, 'All topics');
+      if (double) game.index = 2;
+      const original = questions.find(q => q.prompt.includes('2026 World Cup'));
+      game.question = original;
+      const refuse = (player, text) => assert.throws(() => game.lock(player, text, 1000), /Try another/);
+      refuse(a, 'Lake Norman');
+      refuse(b, 'Moon');
+      refuse(b, ' the lake norman ');
+      refuse(c, 'Lake Norman');
+      game.lock(c, 'Brazil', 2000);
+      refuse(d, 'Moon');
+      assert.deepEqual(game.refused.map(r => r.name), ['A', 'B', 'D']);
+      assert.doesNotMatch(JSON.stringify(game.view(c)), /Norman/);
+      if (during === 'results') game.reveal();
+      // The admin's button still showed what they tried before.
+      assert.throws(() => game.accept(b.id, 'Moon'), /changed/);
+      assert.throws(() => game.accept(b.id), /changed/);
+      game.accept(a.id, 'Lake Norman');
+      assert.throws(() => game.accept(a.id, 'Lake Norman'), /gone/);
+      assert.throws(() => game.accept(c.id, 'Lake Norman'), /gone/);
+      if (during === 'question') game.reveal();
+      const factor = double ? 2 : 1;
+      assert.deepEqual(game.players.map(p => p.score), [250, 250, 100, 0].map(n => n * factor));
+      assert.deepEqual(game.players.map(p => p.time), [1000, 1000, 2000, 15000]);
+      assert.deepEqual(game.view().rarest.map(r => [r.text, r.points, r.others]),
+        [['Lake Norman', 250 * factor, 1], ['Brazil', 100 * factor, 0]]);
+      assert.equal(game.view(a).me.place, 1);
+      assert.equal(original.answers.has('lakenorman'), false);
+      if (!double) {
+        game.next(50000);
+        assert.deepEqual(game.refused, []);
+      }
+    }
+  }
 });
 
-test('a host and a phone share a room, enforce roles and reconnect to live results', { timeout: 5000 }, async t => {
+test('punctuation and a leading "a" or "my" make no difference, unless they are the answer', () => {
+  for (const text of ['Balloon', 'a balloon', 'The Balloon!', ' my  balloon ', '"Some balloon"', 'An balloon?']) {
+    assert.equal(normalize(text), 'balloon', text);
+  }
+  for (const [a, b] of [['A Christmas Story', 'christmas story'], ['My Hero Academia', 'Hero Academia'],
+    ['Monsters, Inc.', 'monsters inc'], ['Mac & cheese', 'mac and cheese'], ['M&Ms', "M & M's"],
+    ['A&T', 'A & T'], ['A&T', 'A and T'], ['A. J. Burnett', 'a j burnett']]) {
+    assert.equal(normalize(a), normalize(b));
+  }
+  for (const [text, key] of [['A', 'a'], ['Her', 'her'], ['A&T', 'aandt'], ['a-ha', 'aha'],
+    ['Vitamin A', 'vitamina'], ['Anaconda', 'anaconda'], ['Myrtle Beach', 'myrtlebeach'], ['Theater', 'theater']]) {
+    assert.equal(normalize(text), key);
+  }
+  const game = new Game();
+  const player = game.add('Sky', 'Crab');
+  game.start(3, 15, 0);
+  for (const text of ['', '?!', ' "," ', '.', '“”']) assert.throws(() => game.lock(player, text, 10), /Try another/);
+  assert.deepEqual(game.refused, []);
+});
+
+test('obvious typos count, but never as a different answer', () => {
+  const find = (prompt, guess) => closest(questions.find(q => q.prompt.includes(prompt)), normalize(guess))?.text;
+  for (const [guess, country] of [['Morrocco', 'Morocco'], ['Netherlnads', 'Netherlands'], ['Switerland', 'Switzerland'],
+    ['Uzbekestan', 'Uzbekistan'], ['Argentinna', 'Argentina'], ['Urugauy', 'Uruguay']]) {
+    assert.equal(find('2026 World Cup', guess), country);
+  }
+  for (const guess of ['Fayettville', 'Fayetville']) {
+    assert.equal(find('city or town in North Carolina', guess), 'Fayetteville');
+  }
+  // Too short, another first letter, too far off, or right somewhere else.
+  for (const guess of ['Brzil', 'Ergentina', 'Argntna', 'Kangaroo', '']) assert.equal(find('2026 World Cup', guess), undefined, guess);
+
+  const one = { text: 'Starling' }, two = { text: 'Startling' };
+  const list = words => ({ answers: new Map(words.map(([word, answer]) => [word, answer])) });
+  assert.equal(closest(list([['starling', one]]), 'startling'), undefined);
+  assert.equal(closest(list([['needles', one]]), 'needless'), undefined);
+  assert.equal(closest(list([['1000000', one]]), '10000000'), undefined);
+  assert.equal(closest(list([['chlorinate', one]]), 'chlornate'), one);
+  assert.equal(closest(list([['chlorinate', one], ['chloronate', one]]), 'chlornate'), one, 'two spellings of one answer');
+  assert.equal(closest(list([['chlorinate', one], ['chloronate', two]]), 'chlornate'), undefined, 'two answers');
+
+  // In these the spelling is the question.
+  for (const rule of ['5 letters', 'ends in', 'double letter', 'backwards', 'ZZ']) {
+    assert.ok(questions.filter(q => q.prompt.includes(rule)).every(q => q.strict), rule);
+  }
+  const game = new Game();
+  const player = game.add('Sky', 'Crab');
+  game.start(3, 15, 0);
+  game.question = questions.find(q => q.prompt.includes('2026 World Cup'));
+  game.lock(player, 'Morrocco!', 100);
+  assert.equal(player.pick.text, 'Morocco');
+});
+
+test('a round lasts as long as the menu says', () => {
+  const game = new Game();
+  game.add('Sky', 'Crab');
+  assert.throws(() => game.start(3, 30, 0), /time/);
+  game.start(3, 25, 0);
+  assert.equal(game.view().seconds, 25);
+  assert.equal(game.endsAt, 25000);
+});
+
+test('packs deal the right questions, and a room gets new ones until they run out', () => {
+  const count = (deck, topic) => deck.filter(q => q.topic === topic).length;
+  for (const pack of ['New Year', 'North Carolina']) assert.equal(count(deal(10, pack), pack), 10);
+  for (let i = 0; i < 50; i++) {
+    const deck = deal(10);
+    assert.ok(count(deck, 'Everyday') >= 6);
+    assert.ok([1, 2].includes(count(deck, 'North Carolina')));
+  }
+  for (const pack of packs) {
+    for (const length of lengths) assert.equal(new Set(deal(length, pack)).size, length);
+    const used = new Set();
+    for (let i = 0; i < 30; i++) assert.equal(new Set(deal(10, pack, used)).size, 10);
+  }
+  // Nothing comes back before the whole group has been played.
+  const carolina = count(questions, 'North Carolina');
+  const used = new Set();
+  const played = Array.from({ length: Math.ceil(carolina / 10) }, () => deal(10, 'North Carolina', used)).flat();
+  assert.equal(new Set(played.slice(0, carolina)).size, carolina);
+});
+
+async function serve(t) {
   const server = createGameServer().listen(0, '127.0.0.1');
   await once(server, 'listening');
   const url = `127.0.0.1:${server.address().port}`;
+  if (server.outside && !server.outside.listening) await once(server.outside, 'listening');
+  const outsideUrl = server.outside && `127.0.0.1:${server.outside.address().port}`;
   const clients = [];
   t.after(() => {
     for (const client of clients) client.terminate();
     server.close();
   });
-  async function connect() {
-    const socket = new WebSocket(`ws://${url}/live`);
+  async function connect(host = url) {
+    const socket = new WebSocket(`ws://${host}/live`);
     clients.push(socket);
     const messages = on(socket, 'message');
     await once(socket, 'open');
@@ -88,7 +213,11 @@ test('a host and a phone share a room, enforce roles and reconnect to live resul
       },
     };
   }
+  return { url, outsideUrl, connect };
+}
 
+test('a host and a phone share a room, enforce roles and reconnect to live results', { timeout: 5000 }, async t => {
+  const { url, connect } = await serve(t);
   const [host, phone, tv] = await Promise.all([connect(), connect(), connect()]);
   tv.send('tv');
   await tv.read('idle');
@@ -107,7 +236,7 @@ test('a host and a phone share a room, enforce roles and reconnect to live resul
   phone.send('start', { length: 3, seconds: 15 });
   assert.match((await phone.read('error')).message, /host/);
   assert.equal((await tv.read('state', s => s.size === 1)).pin, pin);
-  host.send('start', { length: 3, seconds: 15 });
+  host.send('start', { length: 3, seconds: 15, pack: 'All topics' });
   assert.equal((await tv.read('state', s => s.phase === 'question')).me, undefined);
   const q = await phone.read('state', s => s.phase === 'question');
   const text = questions.find(item => item.prompt === q.prompt).groups[3][0].text;
@@ -144,4 +273,480 @@ test('100 people fit, and the next is turned away', () => {
   const game = new Game();
   for (let i = 0; i < 100; i++) game.add(`Guest${i}`, 'Jelly');
   assert.throws(() => game.add('Late', 'Jelly'), /full/);
+});
+
+test('people who left make room, free their name and cannot pile up', () => {
+  const game = new Game();
+  const all = Array.from({ length: 100 }, (_, i) => game.add(`Guest${i}`, 'Jelly'));
+  game.start(3, 15, 0, 'All topics');
+  for (const player of all.slice(0, 40)) game.lock(player, game.question.groups[4][0].text, 100);
+  game.reveal();
+  for (const player of all.slice(40, 60)) game.leave(player);
+  assert.equal(game.players.length, 80);
+  for (const player of all.slice(0, 40)) game.leave(player);
+  assert.equal(game.view().size, 40);
+  // Those without points are gone, and twenty of the others stay in the table.
+  assert.equal(game.players.length, 60);
+  for (let i = 0; i < 60; i++) game.add(`Guest${i}`, 'Jelly');
+  assert.throws(() => game.add('Late', 'Jelly'), /full/);
+  for (let i = 0; i < 500; i++) {
+    game.leave(game.here.at(-1));
+    game.add(`Again${i}`, 'Jelly');
+  }
+  assert.equal(game.players.length, 120);
+  // They still come after everyone who has played.
+  assert.equal(game.ranked.at(-1).name, 'Again499');
+});
+
+test('someone who stops reading is dropped before they fill up the memory', { timeout: 5000 }, async t => {
+  const { connect } = await serve(t);
+  const [host, slow] = await Promise.all([connect(), connect()]);
+  host.send('create');
+  const { pin } = await host.read('session');
+  slow.send('join', { pin, name: 'Slow', avatar: 'Crab' });
+  await slow.read('session');
+  slow.socket.pause();
+  // Each of these gets an error back that is just as long.
+  for (let i = 0; i < 8000; i++) slow.send('x', { do: 'x'.repeat(1900) });
+  const state = await host.read('state', s => s.roster[0]?.online === false);
+  assert.equal(state.size, 1);
+});
+
+test('other websites cannot connect on the Wi-Fi', { timeout: 5000 }, async t => {
+  const { url } = await serve(t);
+  const open = (origin, host = url) => {
+    const socket = new WebSocket(`ws://${url}/live`, { headers: { host, ...origin && { origin } } });
+    t.after(() => socket.terminate());
+    return once(socket, 'open');
+  };
+  for (const origin of ['https://evil.example', 'null', `http://${url}.evil.example`, 'http://127.0.0.1:1']) {
+    await assert.rejects(open(origin), /401/, origin);
+  }
+  await open();
+  await open(`http://${url}`);
+  await open('http://192.168.1.5:4317', '192.168.1.5:4317');
+  await open('http://pi', 'pi');
+});
+
+test('when everyone leaves, the game goes back to the lobby', { timeout: 5000 }, async t => {
+  const { connect } = await serve(t);
+  const [host, a, b] = await Promise.all([connect(), connect(), connect()]);
+  host.send('create');
+  const { pin } = await host.read('session');
+  a.send('join', { pin, name: 'A', avatar: 'Crab' });
+  await host.read('state', s => s.size === 1);
+  host.send('addBot');
+  host.send('start', { length: 3, seconds: 15 });
+  await host.read('state', s => s.phase === 'question');
+  a.send('leave');
+  assert.equal((await host.read('state', s => s.phase !== 'question')).phase, 'lobby');
+  b.send('join', { pin, name: 'A', avatar: 'Crab' });
+  assert.equal((await b.read('state')).me.score, 0);
+  host.send('start', { length: 3, seconds: 15 });
+  await b.read('state', s => s.phase === 'question');
+});
+
+test('the admin takes over a guest game by running it', { timeout: 5000 }, async t => {
+  process.env.ADMIN_KEY = 'secret';
+  t.after(() => { delete process.env.ADMIN_KEY; });
+  const { connect } = await serve(t);
+  for (const playing of [true, false]) {
+    const [admin, host, guest] = await Promise.all([connect(), connect(), connect()]);
+    host.send('create');
+    const { pin, token } = await host.read('session');
+    if (playing) host.send('playToo', { name: 'Hosty', avatar: 'Crab' });
+    guest.send('join', { pin, name: 'Guest', avatar: 'Crab' });
+    await host.read('state', s => s.size === (playing ? 2 : 1));
+    admin.send('admin', { key: 'secret' });
+    assert.equal((await admin.read('admin')).adminRun, false);
+    // A failed command changes nothing, and neither does a small one.
+    admin.send('admin', { do: 'start', length: 4, seconds: 15 });
+    await admin.read('error');
+    admin.send('admin', { do: 'banner', text: playing ? 'one' : 'two' });
+    assert.equal((await admin.read('admin', s => s.tv.banner === (playing ? 'one' : 'two'))).adminRun, false);
+    admin.send('admin', { do: 'start', length: 3, seconds: 15 });
+    await admin.read('admin', s => s.adminRun && s.phase === 'question');
+    if (playing) {
+      assert.equal((await host.read('state', s => !s.host)).me.name, 'Hosty');
+      host.send('reveal', { turn: 1 });
+      assert.match((await host.read('error')).message, /Only the host/);
+      host.send('leave');
+      await host.read('left');
+    } else {
+      assert.match((await host.read('left')).message, /party host/);
+      host.send('resume', { pin, token });
+      assert.match((await host.read('error')).message, /ended/);
+    }
+    assert.equal((await guest.read('state', s => s.phase === 'question')).hostOnline, true);
+    admin.send('admin', { do: 'end' });
+    await guest.read('left');
+  }
+});
+
+test('a lost TV is tried again until the game ends or the admin takes it off', { timeout: 10000 }, async t => {
+  Object.assign(process.env, { ADMIN_KEY: 'secret', CAST_PYTHON: '/usr/bin/true' });
+  t.after(() => { delete process.env.ADMIN_KEY; delete process.env.CAST_PYTHON; });
+  t.mock.method(console, 'error', () => {});
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { connect } = await serve(t);
+  const admin = await connect();
+  const command = (name, data) => admin.send('admin', { do: name, ...data });
+  let marks = 0;
+  // Everything the admin hears until now, to see that no attempt was made.
+  const quiet = async () => {
+    const text = `mark ${++marks}`;
+    command('banner', { text });
+    await admin.read('admin', s => {
+      assert.equal(s.tv.casting, false);
+      return s.tv.banner === text;
+    });
+  };
+  admin.send('admin', { key: 'secret' });
+  for (const stop of ['end', 'uncast']) {
+    process.env.CAST_PYTHON = '/usr/bin/true';
+    command('create');
+    const tv = await connect();
+    tv.send('tv');
+    await admin.read('admin', s => s.pin && s.tv.connected);
+    command('cast');
+    await admin.read('admin', s => s.tv.casting);
+    let done = false;
+    const cast = admin.read('admin', s => !s.tv.casting).then(() => { done = true; });
+    while (!done) {
+      t.mock.timers.tick(1000);
+      await new Promise(setImmediate);
+    }
+    await cast;
+    process.env.CAST_PYTHON = '/usr/bin/false';
+    tv.socket.terminate();
+    await admin.read('admin', s => !s.tv.connected);
+    t.mock.timers.tick(5000);
+    for (let i = 0; i < 3; i++) {
+      await admin.read('admin', s => s.tv.casting);
+      await admin.read('admin', s => !s.tv.casting);
+      t.mock.timers.tick(29000);
+      await quiet();
+      if (i < 2) t.mock.timers.tick(1000);
+    }
+    command(stop);
+    if (stop === 'uncast') {
+      await admin.read('error');
+      await admin.read('admin', s => !s.tv.casting);
+    } else {
+      await admin.read('admin', s => !s.pin);
+    }
+    t.mock.timers.tick(60000);
+    await quiet();
+  }
+});
+
+test('the admin needs the key', { timeout: 5000 }, async t => {
+  t.after(() => { delete process.env.ADMIN_KEY; });
+  const { connect } = await serve(t);
+  const admin = await connect();
+  const refused = async (data, message) => {
+    admin.send('admin', data);
+    const error = await admin.read('error');
+    assert.equal(error.action, 'admin');
+    assert.match(error.message, message);
+  };
+  for (const key of [undefined, '']) {
+    if (key === undefined) delete process.env.ADMIN_KEY; else process.env.ADMIN_KEY = key;
+    for (const guess of [undefined, '', 'undefined']) await refused({ key: guess }, /wrong/);
+  }
+  process.env.ADMIN_KEY = 'secret';
+  await refused({ key: 'Secret' }, /wrong/);
+  await refused({ key: ['secret'] }, /wrong/);
+  await refused({ do: 'create' }, /admin link/);
+  admin.send('admin', { key: 'secret' });
+  const state = await admin.read('admin');
+  assert.equal(state.pin, null);
+  assert.deepEqual(state.players, []);
+  assert.deepEqual(state.tv, { connected: false, casting: false, volume: 0.3, banner: '' });
+});
+
+test('the admin runs a game that also moves on by itself', { timeout: 5000 }, async t => {
+  process.env.ADMIN_KEY = 'secret';
+  t.after(() => { delete process.env.ADMIN_KEY; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { connect } = await serve(t);
+  const [admin, phone, other, tv] = await Promise.all([connect(), connect(), connect(), connect()]);
+  const command = (name, data) => admin.send('admin', { do: name, ...data });
+  const refused = async (name, data) => {
+    command(name, data);
+    return (await admin.read('error')).message;
+  };
+  tv.send('tv');
+  assert.equal((await tv.read('idle')).volume, 0.3);
+  admin.send('admin', { key: 'secret' });
+  assert.match(await refused('start', { length: 3, seconds: 15 }), /no game/);
+  command('create');
+  const { pin } = await admin.read('admin', s => s.pin);
+  assert.match(await refused('create'), /already/);
+  phone.send('join', { pin, name: 'Blue', avatar: 'Krill' });
+  assert.equal((await phone.read('state')).hostOnline, true);
+  other.send('join', { pin, name: 'Red', avatar: 'Crab' });
+  const { players: [blue, red] } = await admin.read('admin', s => s.size === 2);
+  assert.match(await refused('start', { length: 4, seconds: 15 }), /length/);
+  command('start', { length: 3, seconds: 15, pack: 'All topics' });
+
+  const first = await phone.read('state', s => s.phase === 'question');
+  assert.equal(first.auto, true);
+  const legendary = prompt => questions.find(q => q.prompt === prompt).groups[4][0].text;
+  for (const client of [phone, other]) client.send('answer', { turn: 1, text: legendary(first.prompt) });
+  const { me, rarest } = await phone.read('state', s => s.phase === 'results');
+  assert.equal(me.score, 500);
+  assert.equal(rarest[0].others, 1);
+
+  // A second press on "reveal" must not lose the timer, and "next" must stop it.
+  assert.match(await refused('reveal', { turn: 1 }), /no open question/);
+  command('next', { turn: 1 });
+  await admin.read('admin', s => s.turn === 2);
+  t.mock.timers.tick(10000);
+  command('points', { id: blue.id, by: 100 });
+  const second = await admin.read('admin', s => s.players[0].score === 600);
+  assert.deepEqual([second.turn, second.phase], [2, 'question']);
+  for (const by of [1.5, 1001, '5', null]) assert.match(await refused('points', { id: blue.id, by }), /whole number/);
+  command('points', { id: red.id, by: -1000 });
+  await admin.read('admin', s => s.players[1].score === 0);
+
+  // Kicking the last person who hasn't answered ends the question.
+  const { prompt } = await phone.read('state', s => s.turn === 2);
+  phone.send('answer', { turn: 2, text: legendary(prompt) });
+  await admin.read('admin', s => s.locked === 1);
+  command('kick', { id: red.id });
+  assert.match((await other.read('left')).message, /removed/);
+  assert.equal((await admin.read('admin', s => s.phase === 'results')).size, 1);
+  assert.match(await refused('kick', { id: red.id }), /gone/);
+  assert.match(await refused('reveal', { turn: 2 }), /no open question/);
+  t.mock.timers.tick(10000);
+  await admin.read('admin', s => s.turn === 3 && s.phase === 'question');
+
+  command('auto', { on: false });
+  command('reveal', { turn: 3 });
+  await admin.read('admin', s => s.phase === 'results');
+  t.mock.timers.tick(60000);
+  command('banner', { text: ' Cake! ' });
+  assert.equal((await admin.read('admin', s => s.tv.banner)).phase, 'results');
+  assert.equal((await tv.read('state', s => s.banner)).banner, 'Cake!');
+  command('auto', { on: true });
+  await admin.read('admin', s => s.auto);
+  t.mock.timers.tick(10000);
+  await admin.read('admin', s => s.phase === 'podium');
+  command('again');
+  await admin.read('admin', s => s.phase === 'lobby');
+
+  for (const value of [-0.1, 1.1, '1', null]) assert.match(await refused('volume', { value }), /volume/);
+  assert.match(await refused('banner', { text: 'x'.repeat(81) }), /80/);
+  assert.match(await refused('auto', { on: 1 }), /on or off/);
+  assert.match(await refused('toString'), /Unknown/);
+  // A guest's own game can't take the TV from the admin's.
+  const guest = await connect();
+  guest.send('create');
+  await guest.read('state');
+  guest.send('showOnTv');
+  assert.match((await guest.read('error')).message, /busy/);
+  guest.send('leave');
+  await guest.read('left');
+  command('end');
+  await phone.read('left');
+  assert.equal((await admin.read('admin', s => !s.pin)).phase, null);
+});
+
+test('the admin can remove a guest host from the players without ending their game', { timeout: 5000 }, async t => {
+  process.env.ADMIN_KEY = 'secret';
+  t.after(() => { delete process.env.ADMIN_KEY; });
+  const { connect } = await serve(t);
+  const [admin, host] = await Promise.all([connect(), connect()]);
+  host.send('create');
+  await host.read('state');
+  host.send('playToo', { name: 'Hosty', avatar: 'Crab' });
+  await host.read('state', s => s.me);
+  admin.send('admin', { key: 'secret' });
+  const { players } = await admin.read('admin');
+  // Accepting the only answer that is missing ends the question.
+  host.send('start', { length: 3, seconds: 15, pack: 'All topics' });
+  await host.read('state', s => s.phase === 'question');
+  host.send('answer', { turn: 1, text: 'qzxv' });
+  assert.match((await host.read('error')).message, /Try another/);
+  const { refused } = await admin.read('admin', s => s.refused.length);
+  assert.deepEqual(refused, [{ id: players[0].id, name: 'Hosty', text: 'qzxv' }]);
+  admin.send('admin', { do: 'accept', id: 99 });
+  assert.equal((await admin.read('error')).do, 'accept');
+  admin.send('admin', { do: 'accept', id: players[0].id, text: 'qzxv' });
+  assert.equal((await host.read('state', s => s.phase === 'results')).me.score, 500);
+  admin.send('admin', { do: 'kick', id: players[0].id });
+  assert.equal((await host.read('state', s => !s.me)).host, true);
+  admin.send('admin', { do: 'end' });
+  assert.match((await host.read('left')).message, /ended/);
+});
+
+async function serveOutside(t) {
+  Object.assign(process.env, { PUBLIC_URL: 'https://party.example', PUBLIC_PORT: '0', ADMIN_KEY: 'secret' });
+  t.after(() => { for (const name of ['PUBLIC_URL', 'PUBLIC_PORT', 'ADMIN_KEY']) delete process.env[name]; });
+  const { url, outsideUrl, connect } = await serve(t);
+  const host = await connect();
+  host.send('create');
+  const { pin, token } = await host.read('session');
+  // fetch() would tidy up the odd paths.
+  const status = (path, target = outsideUrl) => new Promise((resolve, reject) => {
+    const [hostname, port] = target.split(':');
+    request({ hostname, port, path }, res => resolve(res.resume().statusCode)).on('error', reject).end();
+  });
+  return { url, connect, outsider: () => connect(outsideUrl), host, pin, token, status };
+}
+
+test('without a public address there is no way in from outside', async t => {
+  for (const address of [undefined, '', 'nonsense', 'http://party.example']) {
+    if (address === undefined) delete process.env.PUBLIC_URL; else process.env.PUBLIC_URL = address;
+    const server = createGameServer();
+    assert.equal(server.outside, undefined, address);
+    server.emit('close');
+  }
+  delete process.env.PUBLIC_URL;
+});
+
+test('outside, only the game page can be loaded', { timeout: 5000 }, async t => {
+  const { url, status, pin } = await serveOutside(t);
+  // Everything the page uses, so a new file can't be forgotten in the list.
+  const files = new Set(['/']);
+  for (const name of ['index.html', 'style.css', 'main.js', 'views.js', 'music.js', 'rules.js']) {
+    files.add(`/${name}`);
+    const text = readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
+    for (const [, file] of text.matchAll(/['"(/]([\w-]+\.(?:css|js|svg|woff2))\b/g)) files.add(`/${file}`);
+  }
+  assert.ok(files.has('/avatars.svg') && files.has('/archivo.woff2'));
+  for (const file of files) assert.equal(await status(file), 200, file);
+  assert.equal(await status(`/?pin=${pin}`), 200);
+  assert.equal(await status(`/qr/${pin}`), 200);
+  assert.equal(await status('/admin', url), 200);
+  for (const path of ['/admin', '/admin/', '/Admin', '/ADMIN.html', '/admin?x=1', '/admin.html', '/admin.html?/main.js', '/admin.js',
+    '/admin.css', '/%61dmin', '/admin%2ehtml', '//admin', '/./admin', '/main.js/../admin.html', '/admin;x', 'http://x/admin',
+    '/qr/home', `/qr/${pin}/`, '/server.js', '/../server.js', '/package.json', '/live']) {
+    assert.ok([400, 404].includes(await status(path)), path);
+  }
+});
+
+test('outside, people can play but not run anything', { timeout: 5000 }, async t => {
+  const { connect, outsider, host, pin, token } = await serveOutside(t);
+  assert.equal((await host.read('state')).link, `https://party.example/?pin=${pin}`);
+  const guest = await outsider();
+  const refused = async (client, type, data) => {
+    client.send(type, data);
+    return (await client.read('error')).message;
+  };
+  assert.match(await refused(guest, 'create', {}), /only works on the Wi-Fi/);
+  assert.match(await refused(guest, 'create', { solo: true }), /Wi-Fi/);
+  assert.match(await refused(guest, 'tv'), /Wi-Fi/);
+  assert.match(await refused(guest, 'admin', { key: 'secret' }), /Wi-Fi/);
+  assert.match(await refused(guest, 'admin', { do: 'end' }), /Wi-Fi/);
+  assert.match(await refused(guest, 'resume', { pin, token }), /ended/);
+  assert.match(await refused(guest, 'answer', { turn: 1, text: 'x' }), /Join/);
+
+  const player = await outsider();
+  player.send('lookup', { pin });
+  await player.read('found');
+  // A taken name isn't a wrong PIN: they can go on trying.
+  for (let i = 0; i < 10; i++) assert.match(await refused(player, 'join', { pin, name: '', avatar: 'Crab' }), /name/);
+  player.send('join', { pin, name: 'Far', avatar: 'Crab' });
+  const session = await player.read('session');
+  for (const type of ['start', 'reveal', 'next', 'again', 'addBot', 'playToo', 'watch', 'showOnTv', 'create', 'admin', 'tv', 'toString']) {
+    assert.match(await refused(player, type, { length: 3, seconds: 15, turn: 0 }), /Wi-Fi/, type);
+  }
+  host.send('start', { length: 3, seconds: 15, pack: 'All topics' });
+  const { prompt } = await player.read('state', s => s.phase === 'question');
+  player.send('answer', { turn: 1, text: questions.find(q => q.prompt === prompt).groups[4][0].text });
+  const results = await player.read('state', s => s.phase === 'results');
+  assert.equal(results.me.score, 1000);
+  assert.equal(results.link, undefined);
+
+  // Turning it off keeps who is in, and nobody else gets in.
+  const admin = await connect();
+  admin.send('admin', { key: 'secret' });
+  assert.equal((await admin.read('admin')).outside, true);
+  assert.match(await refused(admin, 'admin', { do: 'outside', on: 'no' }), /on or off/);
+  admin.send('admin', { do: 'outside', on: false });
+  const off = await admin.read('admin', s => s.outside === false);
+  assert.match(off.link, /^http:\/\/[\d.]+:\d+\/\?pin=\d{6}$/);
+  const late = await outsider();
+  for (const type of ['lookup', 'join']) assert.match(await refused(late, type, { pin, name: 'Late', avatar: 'Crab' }), /outside is off/);
+  assert.match(await refused(late, 'resume', { pin, token }), /ended/);
+  host.send('next', { turn: 1 });
+  await player.read('state', s => s.turn === 2);
+  // Whoever is playing can come back, off or not.
+  late.send('resume', { pin, token: session.token });
+  assert.equal((await late.read('state')).me.name, 'Far');
+  player.send('leave');
+});
+
+test('outside, guessing is cut off', { timeout: 10000 }, async t => {
+  const { connect, outsider, status, host, pin } = await serveOutside(t);
+  const solo = await connect();
+  solo.send('create', { solo: true });
+  const { pin: soloPin } = await solo.read('session');
+  const wrong = String(100000 + (Number(pin) + 1) % 900000);
+  assert.notEqual(wrong, soloPin);
+  const closed = client => once(client.socket, 'close').then(([code]) => code);
+
+  // Broken messages end the connection too, and never the server.
+  const broken = await outsider();
+  const end = closed(broken);
+  for (const text of ['', '{', 'null', '5', '[]', '{"type":5}', '{"type":"join","pin":{"a":1}}', '{"type":"resume","pin":[],"token":{}}']) broken.socket.send(text);
+  assert.equal(await end, 1008);
+  const big = await outsider();
+  const tooBig = closed(big);
+  big.socket.send('x'.repeat(3000));
+  assert.equal(await tooBig, 1009);
+
+  // Codes have their own count.
+  for (let i = 0; i < 60; i++) assert.equal(await status(`/qr/${wrong}`), 404);
+  assert.equal(await status(`/qr/${pin}`), 404);
+  const guest = await outsider();
+  guest.send('lookup', { pin });
+  await guest.read('found');
+
+  // One of the broken ones was a wrong PIN. 59 more, at most eight for each connection.
+  for (let tries = 1; tries < 60; tries += 8) {
+    const guesser = await outsider();
+    const code = closed(guesser);
+    for (let i = 0; i < 12; i++) guesser.send('lookup', { pin: i % 2 ? wrong : soloPin });
+    assert.equal(await code, 1008);
+  }
+  guest.send('lookup', { pin });
+  assert.match((await guest.read('error')).message, /Too many/);
+  // On the Wi-Fi nothing has changed.
+  const near = await connect();
+  near.send('join', { pin, name: 'Near', avatar: 'Crab' });
+  await near.read('session');
+  await host.read('state', s => s.size === 1);
+});
+
+test('outside, a flood of messages ends the connection', { timeout: 5000 }, async t => {
+  const { connect, outsider, pin } = await serveOutside(t);
+  const [flood, near] = [await outsider(), await connect()];
+  const end = once(flood.socket, 'close');
+  for (let i = 0; i < 100; i++) {
+    flood.send('lookup', { pin });
+    near.send('lookup', { pin });
+  }
+  assert.equal((await end)[0], 1008);
+  for (let i = 0; i < 100; i++) await near.read('found');
+});
+
+test('with 200 people outside, the oldest who is not playing makes room', { timeout: 10000 }, async t => {
+  const { outsider, connect, pin, host } = await serveOutside(t);
+  const player = await outsider();
+  player.send('join', { pin, name: 'First', avatar: 'Crab' });
+  await player.read('session');
+  const idle = [];
+  for (let i = 0; i < 199; i++) idle.push(await outsider());
+  const gone = once(idle[0].socket, 'close');
+  const late = await outsider();
+  await gone;
+  late.send('join', { pin, name: 'Late', avatar: 'Crab' });
+  await late.read('session');
+  assert.equal(player.socket.readyState, WebSocket.OPEN);
+  assert.equal(idle.filter(c => c.socket.readyState === WebSocket.OPEN).length, 198);
+  await host.read('state', s => s.size === 2);
+  await connect();
 });

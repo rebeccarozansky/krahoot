@@ -1,0 +1,180 @@
+/* Dark on purpose: this is held in a dark room all night. */
+@font-face {
+  font-family: Archivo;
+  src: url('/archivo.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+:root {
+  --page: #17091f;
+  --control: #3a2a45;
+  --pressed: #523d61;
+  --line: #3a2a45;
+  --edge: #9d8aab;
+  --text: #fbf7fd;
+  --muted: #c9bbd3;
+  --strong: #ffd60a;
+  --bad: #ff9ab0;
+  --radius: 14px;
+  color-scheme: dark;
+  color: var(--text);
+  background: var(--page);
+  font: 600 17px/1.35 Archivo, system-ui, sans-serif;
+  scrollbar-width: thin;
+  -webkit-text-size-adjust: 100%;
+}
+
+* { box-sizing: border-box; }
+body, h1, h2, p, ol, dl, dd { margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+[inert] { opacity: .35; }
+ol { list-style: none; }
+/* The same poster type as the game. */
+h1, h2 { font-weight: 900; font-stretch: 62%; line-height: 1; word-spacing: .08em; text-transform: uppercase; }
+#count { margin-left: .2em; }
+h1 { font-size: 40px; }
+h2 { font-size: 28px; }
+button, input, select { font: inherit; color: inherit; min-width: 0; }
+button, select, input[type=text] { min-height: 48px; border-radius: var(--radius); }
+button {
+  flex: none;
+  padding: 0 16px;
+  border: none;
+  background: var(--control);
+  font-weight: 800;
+  line-height: 1.1;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button:active { background: var(--pressed); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.strong { background: var(--strong); color: #17091f; }
+.strong { box-shadow: 0 6px 0 #a87f00; margin-bottom: 6px; }
+.strong:enabled:active { transform: translateY(6px); box-shadow: none; }
+.danger { background: none; box-shadow: inset 0 0 0 1.5px var(--bad); color: var(--bad); }
+.armed, .armed:active { background: var(--bad); color: #17091f; box-shadow: none; }
+@media (hover: hover) {
+  button:not(.strong, .danger, .armed):enabled:hover { background: var(--pressed); }
+}
+:focus-visible { outline: 3px solid var(--strong); outline-offset: 2px; }
+select, input[type=text] {
+  width: 100%;
+  padding: 0 12px;
+  border: 2px solid var(--edge);
+  background: var(--page);
+}
+.error { color: var(--bad); font-weight: 600; }
+
+main, #key { max-width: 1000px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+main { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+section { display: grid; gap: 12px; padding: 24px 0; border-bottom: 1px solid var(--line); }
+#now { padding-top: calc(16px + env(safe-area-inset-top)); gap: 8px; }
+#players { border: none; }
+.heading, .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.line p, .line span { min-width: 0; }
+.pair { display: flex; gap: 8px; }
+.pair input { flex: 1; }
+
+#connection {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  background: var(--bad);
+  color: #17091f;
+  font-weight: 650;
+  text-align: center;
+}
+#connection.starting { background: none; color: var(--muted); }
+
+#key { display: grid; gap: 12px; padding-top: 32px; }
+#key h1 { margin-bottom: 12px; }
+
+#clock { font-size: 48px; font-weight: 900; font-stretch: 125%; line-height: .9; letter-spacing: -.04em; color: var(--strong); }
+#clock, #level, #count, .score, #pin { font-variant-numeric: tabular-nums; }
+/* Three lines are kept free, so a longer question doesn't move the controls under a thumb. */
+#prompt { min-height: 4.05em; font-size: 20px; font-weight: 700; }
+#status, dt, #count, #empty, .note, #banner-now { color: var(--muted); }
+#refused { margin: 4px 0 12px; }
+#refused li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+#refused li + li { border-top: 1px solid var(--line); }
+#refused b { display: block; font-size: 30px; font-weight: 900; font-stretch: 62%; line-height: 1; text-transform: uppercase; }
+#refused button { background: #12d6a0; color: #17091f; }
+#refused span { color: var(--muted); font-size: 15px; }
+#refused .error { grid-column: 1 / -1; }
+#join { display: flex; gap: 32px; margin-top: 8px; }
+dt { font-size: 15px; }
+dd { font-size: 20px; font-weight: 850; overflow-wrap: anywhere; }
+#address dd { font-stretch: 70%; }
+#pin { flex: none; }
+#main-action {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+  padding: 12px max(16px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--page);
+  border-top: 1px solid var(--line);
+}
+/* Above the button, which must not move while it is being tapped. */
+#main-action .error { order: -1; }
+#main { min-height: 68px; font-size: 26px; font-weight: 900; }
+
+#volume { flex: 1; height: 48px; margin: 0; accent-color: var(--strong); touch-action: pan-y; }
+#level { width: 3em; text-align: right; }
+#mute { width: 92px; padding: 0; }
+#banner-now { overflow-wrap: anywhere; }
+[role=switch] {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 60px; height: 34px;
+  margin: 7px 0;
+  border: 2px solid var(--edge);
+  border-radius: 17px;
+  cursor: pointer;
+}
+[role=switch]::after {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 24px;
+  border-radius: 50%;
+  background: var(--edge);
+}
+[role=switch]:checked { background: var(--strong); border-color: var(--strong); }
+[role=switch]:checked::after { left: auto; right: 3px; background: var(--page); }
+#settings { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 8px; }
+#settings label { display: grid; gap: 4px; }
+#settings label:first-child { grid-column: 1 / -1; }
+
+#list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 56px 72px;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+}
+#list li + li { border-top: 1px solid var(--line); }
+#list button { padding: 0; font-size: 15px; }
+#list .error { grid-column: 1 / -1; }
+.name { display: block; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.note { margin-left: 8px; font-size: 15px; }
+
+@media (min-width: 900px) {
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: start; padding-bottom: 32px; }
+  .side { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; scrollbar-width: thin; padding: 0 14px 0 4px; }
+  #players { padding-top: 16px; }
+  #main-action { position: static; margin-top: 8px; padding: 0; border: none; }
+}

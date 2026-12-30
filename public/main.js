@@ -1,19 +1,19 @@
 import * as ui from './views.js';
-import { Soundtrack } from './music.js';
-import { packs } from './rules.js';
+import { Sounds } from './music.js';
+import { durations, packs } from './rules.js';
 
 const $ = selector => document.querySelector(selector);
 const stage = $('main');
 const dialog = $('dialog');
-const music = new Soundtrack();
+const sounds = new Sounds();
 const screens = { lobby: ui.lobby, question: ui.question, results: ui.results, podium: ui.podium };
 const sessionKey = 'krahoot-session';
 const params = new URLSearchParams(location.search);
 const invite = params.get('pin');
 // The TV only watches: it has no buttons, and shows whichever game the server puts on it.
 const tv = params.has('tv');
-const settings = { length: 5, seconds: 30, pack: packs[0] };
-let game, idleLink, socket, pendingPin = invite, joinPin, noticeTimer, deadline, navigation, newYear, retry, hadTv = false;
+const settings = { length: 10, seconds: durations[1], pack: packs[0] };
+let game, shown, idleLink, socket, pendingPin = invite, joinPin, noticeTimer, deadline, navigation, newYear, retry, second, hadTv = false;
 
 // Scanning the code again, or opening the page in a new tab, gives people their seat back.
 if (invite !== null) {
@@ -44,7 +44,7 @@ function iconButton(action, label, icon) {
 
 function tools() {
   iconButton('help', 'How to play', 'help');
-  iconButton('sound', music.enabled ? 'Mute music' : 'Play music', music.enabled ? 'sound' : 'mute');
+  iconButton('sound', sounds.enabled ? 'Mute' : 'Play sound', sounds.enabled ? 'sound' : 'mute');
   const full = !!document.fullscreenElement;
   iconButton('fullscreen', full ? 'Exit full screen' : 'Full screen', full ? 'contract' : 'fullscreen');
   $('[data-action="fullscreen"]').hidden = !document.fullscreenEnabled;
@@ -57,10 +57,10 @@ function showNavigation(screen) {
   if (html !== navigation) $('#nav').innerHTML = navigation = html;
 }
 
-// One place plays the music, so twenty phones don't play it out of step: the TV, or the host if there is no TV.
+// One place makes sound, so twenty phones don't play it out of step: the TV, or the host if there is no TV.
 function quieten() {
-  music.muted = !tv && (game ? hadTv || !(game.host || game.solo) : !!joinPin);
-  $('[data-action="sound"]').hidden = !window.AudioContext || music.quiet;
+  sounds.muted = !tv && (game ? hadTv || !(game.host || game.solo) : !!joinPin);
+  $('[data-action="sound"]').hidden = !window.AudioContext || sounds.quiet;
 }
 
 function show() {
@@ -69,9 +69,10 @@ function show() {
   const screen = game?.phase ?? (joinPin ? 'profile' : 'home');
   document.body.dataset.screen = screen;
   showNavigation(screen);
-  stage.innerHTML = game ? screens[screen](game, settings) : tv ? ui.waitingTv(idleLink) : joinPin ? ui.profile(joinPin) : ui.home();
+  stage.classList.remove('still');
+  stage.innerHTML = shown = game ? screens[screen](game, settings) : tv ? ui.waitingTv(idleLink) : joinPin ? ui.profile(joinPin) : ui.home(location.protocol !== 'https:');
+  if (tv) ui.fitRoster();
   quieten();
-  music.change(screen);
   window.scrollTo(0, 0);
   if (matchMedia('(pointer:fine)').matches) {
     $('#answer-form input, #profile-form input')?.focus({ preventScroll: true });
@@ -82,7 +83,10 @@ function updateClock() {
   if (game?.phase !== 'question') return;
   const left = Math.max(0, deadline - performance.now());
   const timer = $('#timer');
-  timer.querySelector('b').textContent = Math.ceil(left / 1000);
+  const shown = Math.ceil(left / 1000);
+  if (shown !== second && shown > 0 && shown <= 5) sounds.play('tick');
+  second = shown;
+  timer.querySelector('b').textContent = shown;
   timer.style.setProperty('--remaining', `${left / (game.seconds * 10)}%`);
   timer.classList.toggle('hurry', left <= 5000);
 }
@@ -100,22 +104,50 @@ function updateNewYear() {
   node.classList.toggle('full', full);
 }
 
+// The person running the game can put a message on the TV. The rest of the screen moves down for it.
+function showBanner(text) {
+  const node = $('#banner');
+  if (node.textContent === text) return;
+  node.textContent = text;
+  node.hidden = !text;
+  let size = 84;
+  do node.style.fontSize = `${size}px`; while (node.scrollHeight > node.clientHeight && (size -= 4) > 20);
+}
+
+// Without the entrance or going back to the top.
+function redraw() {
+  stage.classList.add('still');
+  stage.innerHTML = shown = screens[game.phase](game, settings);
+}
+
 function update(next) {
   const same = game?.pin === next.pin && game.phase === next.phase && game.turn === next.turn;
   const wasPlaying = !!game?.me;
+  const hadAnswer = !!game?.me?.answer;
+  const newLink = same && game.link !== next.link;
   game = next;
   hadTv ||= !!game.onTv;
   quieten();
   showNavigation(game.phase);
+  if (!same && game.phase !== 'lobby') sounds.play(game.phase);
+  else if (game.me?.answer && !hadAnswer) sounds.play('locked');
   if (!same || wasPlaying !== !!game.me) {
     show();
+  } else if (newLink) {
+    // The admin switched between the public join link and the Wi-Fi one.
+    redraw();
+    if (tv) ui.fitRoster();
   } else if (game.phase === 'lobby') {
     $('.roster').innerHTML = ui.roster(game);
     $('#player-count').textContent = game.size;
+    if (tv) ui.fitRoster();
     if (game.host) $('#settings button').disabled = !game.roster.some(p => p.online);
   } else if (game.phase === 'question') {
     // Don't replace a focused answer field when another player locks in.
     ui.updateRound(game);
+  } else {
+    // The admin changed the points or accepted an answer: show that in place, without the entrance again.
+    if (screens[game.phase](game) !== shown) redraw();
   }
   if (game.phase === 'question') {
     deadline = performance.now() + game.endsAt - game.now;
@@ -141,6 +173,8 @@ function reportError({ action, message }) {
     // A game left over from another day is nothing to report.
     if (!wasPlaying) return;
   }
+  // A second tap on an answer that already counted.
+  if (action === 'answer' && (game?.me?.answer || game?.me?.pick)) return;
   const form = action === 'answer' ? $('#answer-form') : action === 'lookup' ? $('#pin-form') : ['join', 'playToo'].includes(action) ? $('#profile-form') : null;
   if (form) {
     const error = form.querySelector('.error');
@@ -189,6 +223,10 @@ function connect() {
   socket.onmessage = event => {
     const msg = JSON.parse(event.data);
     if (msg.newYear) newYear = { year: msg.newYear.year, at: performance.now() + msg.newYear.at - msg.now };
+    if (tv && 'banner' in msg) {
+      sounds.volume = msg.volume;
+      showBanner(msg.banner);
+    }
     switch (msg.type) {
       case 'session':
         localStorage.setItem(sessionKey, JSON.stringify({ pin: msg.pin, token: msg.token }));
@@ -265,10 +303,11 @@ document.addEventListener('submit', event => {
 });
 
 document.addEventListener('click', async event => {
-  const action = event.target.closest('button')?.dataset.action;
+  const button = event.target.closest('button');
+  const action = button?.dataset.action;
   switch (action) {
     case 'sound':
-      music.toggle();
+      sounds.toggle();
       tools();
       break;
     case 'fullscreen':
@@ -303,9 +342,9 @@ document.addEventListener('click', async event => {
 
 // Browsers require a gesture before they will start an audio context.
 document.addEventListener('pointerdown', event => {
-  if (!event.target.closest('[data-action="sound"]')) music.unlock();
+  if (!event.target.closest('[data-action="sound"]')) sounds.unlock();
 });
-document.addEventListener('keydown', () => music.unlock());
+document.addEventListener('keydown', () => sounds.unlock());
 document.addEventListener('fullscreenchange', tools);
 // A phone that wakes up can hold a dead connection that still looks open, so make a new one.
 document.addEventListener('visibilitychange', () => {
@@ -326,9 +365,10 @@ if (tv) {
   fit();
   document.documentElement.style.scrollbarGutter = 'auto';
   addEventListener('resize', fit);
+  document.fonts.ready.then(ui.fitRoster);
   // Chromecasts let a page play sound without a tap. A TV's own browser may need one press of OK.
-  music.enabled = true;
-  music.unlock();
+  if (!sounds.enabled) sounds.toggle();
+  sounds.unlock();
 }
 show();
 connect();

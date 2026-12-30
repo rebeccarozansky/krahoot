@@ -1,5 +1,5 @@
-import { deal, normalize } from './questions.js';
-import { avatars, durations, lengths, nameLimit, packs } from './public/rules.js';
+import { closest, deal, normalize } from './questions.js';
+import { avatars, durations, lengths, nameLimit, packs, tiers } from './public/rules.js';
 
 export class RuleError extends Error {}
 
@@ -9,7 +9,7 @@ export function check(condition, message) {
 
 const bots = ['Bubbles', 'Inky', 'Coral', 'Shelly', 'Finn', 'Pearl', 'Sunny', 'Reef'];
 const identity = ({ id, name, avatar, bot }) => ({ id, name, avatar, bot });
-const freshScore = () => ({ score: 0, time: 0, pick: null });
+const freshScore = () => ({ score: 0, time: 0, pick: null, refused: null });
 
 export class Game {
   phase = 'lobby';
@@ -17,18 +17,26 @@ export class Game {
   nextId = 1;
   turn = 0;
   used = new Set();
+  ranked = [];
+
+  // People who left keep their place in the table, but nothing else.
+  get here() {
+    return this.players.filter(p => !p.left);
+  }
 
   add(name, avatar, bot = false) {
     check(this.phase !== 'podium', 'This game is over. Wait for the next one.');
-    check(this.players.length < 100, 'The lobby is full.');
+    check(this.here.length < 100, 'The lobby is full.');
     check(typeof name === 'string' && avatars.includes(avatar), 'Choose a name and an avatar.');
     name = name.trim().replace(/\s+/g, ' ');
     check(name && name.length <= nameLimit, `Use a name between 1 and ${nameLimit} characters.`);
-    check(!this.players.some(p => p.name.toLowerCase() === name.toLowerCase()), 'That name is taken. Choose another.');
+    check(!this.here.some(p => p.name.toLowerCase() === name.toLowerCase()), 'That name is taken. Choose another.');
     const player = { id: this.nextId++, name, avatar, bot, online: true, ...freshScore() };
+    // Latecomers count as having skipped the questions so far, so they start at the bottom of the table.
+    const missed = { question: this.index, results: this.index + 1 }[this.phase] ?? 0;
+    player.time = missed * this.seconds * 1000 || 0;
     this.players.push(player);
-    // Someone who arrives during the results starts at the bottom of the table.
-    if (this.phase === 'results') this.ranked.push(player);
+    this.rank();
     return player;
   }
 
@@ -59,16 +67,56 @@ export class Game {
     this.question = this.deck[this.index];
     this.started = now;
     this.endsAt = now + this.seconds * 1000;
-    for (const player of this.players) player.pick = null;
+    for (const player of this.players) player.pick = player.refused = null;
+  }
+
+  // The last question counts double.
+  get double() {
+    return this.index === this.deck.length - 1;
   }
 
   lock(player, text, now) {
     check(this.phase === 'question' && now < this.endsAt, 'Time is up for this question.');
     check(player && !player.pick, 'Only one answer per player.');
     check(typeof text === 'string' && text.length <= 80, 'Enter a shorter answer.');
-    const answer = this.question.answers.get(normalize(text));
+    const key = normalize(text);
+    const answer = this.question.answers.get(key) ?? closest(this.question, key);
+    const elapsed = now - this.started;
+    if (!answer && key) player.refused = { text: text.trim(), elapsed };
     check(answer, 'Not on this list. Try another answer!');
-    player.pick = { ...answer, elapsed: now - this.started };
+    player.pick = { ...answer, elapsed };
+  }
+
+  // What the list didn't have, from everyone who still has no answer. The admin can let these through.
+  get refused() {
+    if (!['question', 'results'].includes(this.phase)) return [];
+    return this.players.filter(p => p.refused && !p.pick).map(({ id, name, refused }) => ({ id, name, text: refused.text }));
+  }
+
+  // `seen` is what the admin was looking at. By now the player may have tried something else.
+  accept(id, seen) {
+    const { text } = this.refused.find(r => r.id === id) ?? {};
+    check(text, 'That answer is gone.');
+    check(text === seen, 'They have changed their answer. Look again.');
+    const key = normalize(text);
+    const answer = { text, tier: 2, points: tiers[2].points };
+    // A copy, so that the next game with this question starts from its own list.
+    this.question = { ...this.question, answers: new Map(this.question.answers).set(key, answer) };
+    const group = this.players.filter(p => p.refused && !p.pick && normalize(p.refused.text) === key);
+    for (const player of group) player.pick = { ...answer, elapsed: player.refused.elapsed };
+    if (this.phase === 'question') return;
+    // Nobody else can have this answer, so no other score changes.
+    const points = this.split(answer.points, group.length);
+    for (const player of group) {
+      player.pick.points = points;
+      player.score += points;
+      player.time += player.pick.elapsed - this.seconds * 1000;
+    }
+    this.rank();
+  }
+
+  split(points, people) {
+    return Math.ceil(points / people / 10) * 10 * (this.double ? 2 : 1);
   }
 
   get allLocked() {
@@ -78,27 +126,71 @@ export class Game {
   reveal() {
     check(this.phase === 'question', 'There is no open question.');
     this.phase = 'results';
+    for (const group of this.answerGroups().values()) {
+      for (const { pick } of group) pick.points = this.split(pick.points, group.length);
+    }
     for (const player of this.players) {
       player.score += player.pick?.points ?? 0;
       // Speed only breaks equal scores. Skipping can't improve the tie-break.
       player.time += player.pick?.elapsed ?? this.seconds * 1000;
     }
+    this.rank();
+  }
+
+  answerGroups() {
+    return Map.groupBy(this.players.filter(p => p.pick), p => p.pick.text);
+  }
+
+  rank() {
     this.ranked = this.players.toSorted((a, b) => b.score - a.score || a.time - b.time);
-    this.rarest = this.players.filter(p => p.pick)
-      .sort((a, b) => b.pick.points - a.pick.points || a.pick.elapsed - b.pick.elapsed)
-      .slice(0, 5).map(p => ({ ...identity(p), ...p.pick }));
+    // One row for each answer, with whoever gave it first.
+    this.rarest = [...this.answerGroups().values()].map(group => {
+      const first = group.reduce((a, b) => b.pick.elapsed < a.pick.elapsed ? b : a);
+      return { ...identity(first), ...first.pick, others: group.length - 1 };
+    }).sort((a, b) => b.points - a.points || a.elapsed - b.elapsed).slice(0, 5);
+  }
+
+  find(id) {
+    const player = this.players.find(p => p.id === id);
+    check(player, 'That player has gone.');
+    return player;
+  }
+
+  remove(player) {
+    this.players = this.players.filter(p => p !== player);
+    this.rank();
+  }
+
+  // Only the best twenty of those who left stay in the table, so coming and going can't fill it up.
+  leave(player) {
+    player.online = false;
+    player.left = true;
+    const left = this.players.filter(p => p.left).sort((a, b) => b.score - a.score);
+    const gone = new Set(left.filter((p, i) => this.phase === 'lobby' || !p.score || i >= 20));
+    this.players = this.players.filter(p => !gone.has(p));
+    this.rank();
+  }
+
+  addPoints(player, by) {
+    check(Number.isInteger(by) && Math.abs(by) <= 1000, 'Use a whole number from -1000 to 1000.');
+    player.score = Math.max(0, player.score + by);
+    this.rank();
   }
 
   replay() {
     check(this.phase === 'podium', 'Finish the game first.');
+    this.reset();
+  }
+
+  reset() {
     this.phase = 'lobby';
     // A phone that is asleep keeps its seat. Only people who pressed Leave are gone.
-    this.players = this.players.filter(p => !p.left);
+    this.players = this.here;
     for (const player of this.players) Object.assign(player, freshScore());
   }
 
   view(player) {
-    const view = { phase: this.phase, turn: this.turn, size: this.players.length };
+    const view = { phase: this.phase, turn: this.turn, size: this.here.length };
     if (player) view.me = { ...identity(player), score: player.score };
     if (this.phase === 'lobby') {
       view.roster = this.players.map(p => ({ ...identity(p), online: p.online }));
@@ -108,11 +200,12 @@ export class Game {
     if (this.phase !== 'podium') {
       view.number = this.index + 1;
       view.prompt = this.question.prompt;
+      view.double = this.double;
     }
     if (this.phase === 'question') {
       view.endsAt = this.endsAt;
       view.seconds = this.seconds;
-      view.locked = this.players.filter(p => p.pick).length;
+      view.locked = this.here.filter(p => p.pick).length;
       if (player?.pick) view.me.answer = player.pick.text;
     } else {
       view.leaders = this.ranked.slice(0, 5).map(p => ({ ...identity(p), score: p.score }));

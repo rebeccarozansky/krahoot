@@ -1,13 +1,22 @@
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
-import { randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Game, check, RuleError } from './game.js';
 import { avatars } from './public/rules.js';
+
+// All that people outside the Wi-Fi can do. Anything not listed here is refused.
+const outsideFiles = new Set(['/', '/index.html', '/style.css', '/main.js', '/views.js', '/music.js', '/rules.js',
+  '/avatars.svg', '/icon.svg', '/logo.svg', '/archivo.woff2']);
+const outsideActions = new Set(['lookup', 'join', 'resume', 'answer', 'leave']);
+
+// How long the results stay up when rounds advance by themselves.
+const pause = 10000;
 
 const fonts = {
   '/archivo.woff2': './node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2',
@@ -41,7 +50,7 @@ async function serve(req, res, rooms) {
     res.end(svg);
     return;
   }
-  const file = path === '/' ? '/index.html' : path;
+  const file = path === '/' ? '/index.html' : path === '/admin' ? '/admin.html' : path;
   if (!Object.hasOwn(fonts, file) && !/^\/[\w-]+\.(css|js|html|svg)$/.test(file)) {
     res.writeHead(404).end('Not found');
     return;
@@ -51,18 +60,41 @@ async function serve(req, res, rooms) {
   res.end(data);
 }
 
+function publicOrigin(address) {
+  if (!address) return null;
+  if (URL.canParse(address) && new URL(address).protocol === 'https:') return new URL(address).origin;
+  console.error('PUBLIC_URL has to be an https address. Joining from outside is off.');
+  return null;
+}
+
+function isAdminKey(key) {
+  const digest = text => createHash('sha256').update(text).digest();
+  const { ADMIN_KEY } = process.env;
+  return !!ADMIN_KEY && typeof key === 'string' && timingSafeEqual(digest(key), digest(ADMIN_KEY));
+}
+
 function send(socket, message) {
-  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+  if (socket?.readyState !== WebSocket.OPEN) return;
+  // Someone who has stopped reading would fill up the memory.
+  if (socket.bufferedAmount > 1e6) return socket.terminate();
+  socket.send(JSON.stringify(message));
 }
 
 // The shared screen. It shows one room at a time, or how to join when there is none.
 class Tv {
   screens = new Map();
+  admins = new Set();
   room = null;
   lastPlayed = 0;
+  casting = false;
+  volume = 0.3;
+  banner = '';
 
-  constructor(address) {
+  constructor(address, publicUrl) {
     this.address = address;
+    this.publicUrl = publicUrl;
+    // Whether people can join from outside the Wi-Fi. null: not set up.
+    this.outside = publicUrl ? true : null;
   }
 
   // Keeps the room it has until that ends, so a guest who presses "Host a game" can't take the screen by accident.
@@ -74,49 +106,101 @@ class Tv {
   publish() {
     // By this computer's clock and time zone, so the TV's own don't matter. Midnight still counts two minutes later.
     const year = new Date(Date.now() - 120000).getFullYear() + 1;
-    const clock = { now: Date.now(), newYear: { year, at: new Date(year, 0, 1).getTime() } };
+    const extras = {
+      now: Date.now(), newYear: { year, at: new Date(year, 0, 1).getTime() },
+      banner: this.banner, volume: this.volume,
+    };
     for (const [socket, origin] of this.screens) {
-      send(socket, this.room ? { ...this.room.view(), ...clock, tv: true, link: this.room.link }
-        : { type: 'idle', ...clock, link: origin });
+      send(socket, this.room ? { ...this.room.view(), ...extras, tv: true, link: this.room.link }
+        : { type: 'idle', ...extras, link: origin });
+    }
+    this.tellAdmins();
+  }
+
+  // One message for everything that changed in the same go.
+  tellAdmins() {
+    clearImmediate(this.telling);
+    this.telling = setImmediate(() => {
+      if (!this.admins.size) return;
+      const message = this.adminView();
+      for (const socket of this.admins) send(socket, message);
+    });
+  }
+
+  adminView() {
+    const { room } = this;
+    const {
+      phase = null, turn = 0, number = 0, rounds = 0, prompt = null, endsAt = null, locked = 0, size = 0,
+    } = room?.game.view() ?? {};
+    const players = (room?.game.players ?? []).toSorted((a, b) => b.score - a.score || a.time - b.time);
+    return {
+      type: 'admin', adminRun: room?.adminRun ?? null, pin: room?.pin ?? null, link: room?.link ?? null,
+      phase, turn, number, rounds, prompt, endsAt, now: Date.now(), locked, size, solo: false, auto: room?.auto ?? null,
+      players: players.map(({ id, name, avatar, bot, online, score, pick }) =>
+        ({ id, name, avatar, bot, online, score, locked: !!pick })),
+      tv: { connected: this.screens.size > 0, casting: this.casting, volume: this.volume, banner: this.banner },
+      refused: room?.game.refused ?? [],
+      outside: this.outside,
+      home: this.address(),
+    };
+  }
+
+  // Runs pi/cast.py. The last line it prints on failure is written for the host.
+  async runCast(...args) {
+    check(process.env.CAST_PYTHON, 'Casting is not set up. Open this address with ?tv on the TV instead.');
+    check(!this.casting, 'Still connecting to the TV. Try again in a moment.');
+    this.casting = true;
+    this.tellAdmins();
+    const script = fileURLToPath(new URL('./pi/cast.py', import.meta.url));
+    try {
+      await promisify(execFile)(process.env.CAST_PYTHON, [script, ...args], { timeout: 60000 });
+      // Give the page time to connect here, or to go away.
+      await new Promise(resolve => setTimeout(resolve, 10000));
+    } catch (error) {
+      console.error('Casting:', error.stderr || error.message);
+      throw new RuleError(error.stderr?.trim().split('\n').at(-1) || "Couldn't reach the TV.");
+    } finally {
+      this.casting = false;
+      this.tellAdmins();
     }
   }
 
-  // Runs pi/cast.py, which opens /?tv on the Chromecast. That page then connects here as a screen.
+  // Opens /?tv on the Chromecast. That page then connects here as a screen.
   // Uses this computer's own address, never one a player sent.
-  cast(...options) {
-    check(process.env.CAST_PYTHON, 'Casting is not set up. Open this address with ?tv on the TV instead.');
-    check(!this.casting, 'Already connecting to the TV.');
-    this.casting = true;
-    return new Promise((resolve, reject) => {
-      const script = fileURLToPath(new URL('./pi/cast.py', import.meta.url));
-      execFile(process.env.CAST_PYTHON, [script, ...options, `${this.address()}/?tv`], { timeout: 60000 }, (error, stdout, stderr) => {
-        if (error) {
-          this.casting = false;
-          console.error('Casting:', stderr || error.message);
-          return reject(new RuleError(stderr.trim().split('\n').at(-1) || "Couldn't reach the TV."));
-        }
-        // It worked if the page has connected back by now.
-        setTimeout(() => {
-          this.casting = false;
-          if (this.screens.size) {
-            this.isCast = true;
-            resolve();
-          }
-          else reject(new RuleError("The TV didn't open the game. Try again."));
-        }, 10000);
-      });
-    });
+  async cast(...options) {
+    await this.runCast(...options, `${this.address()}/?tv`);
+    check(this.screens.size, "The TV didn't open the game. Try again.");
+    // Putting it back by itself doesn't count: the admin may have taken it off in the meantime.
+    if (!options.length) this.isCast = true;
+  }
+
+  async uncast() {
+    // First, or losing the page would put it straight back.
+    this.isCast = false;
+    clearTimeout(this.retry);
+    await this.runCast('--stop');
   }
 
   // Chromecasts tend to close a page after ten minutes or so. Put it back, but only if people played in the
   // last hour, and only if nobody has put something else on (cast.py checks that).
   lost() {
     this.room?.publish();
-    if (!this.isCast || this.screens.size) return;
-    setTimeout(() => {
-      if (this.screens.size || this.casting || Date.now() - this.lastPlayed > 3600000) return;
-      this.cast('--if-idle').catch(() => {});
-    }, 5000);
+    this.tellAdmins();
+    this.putBack(5000);
+  }
+
+  putBack(delay, again = false) {
+    clearTimeout(this.retry);
+    this.retry = setTimeout(async () => {
+      // Trying again is only for as long as there is a game to show.
+      if (again && !this.room) return;
+      if (!this.isCast || this.screens.size || Date.now() - this.lastPlayed > 3600000) return;
+      try {
+        await this.cast('--if-idle');
+      } catch {
+        this.putBack(30000, true);
+      }
+    }, delay);
   }
 }
 
@@ -125,14 +209,17 @@ class Room {
   members = new Map();
   timers = [];
 
+  // The admin's room has a host seat that nobody sits in, so no socket.
   constructor(rooms, tv, socket, solo, origin) {
     this.rooms = rooms;
     this.tv = tv;
     this.solo = solo;
+    this.auto = !solo;
+    this.adminRun = !socket;
     do {
       this.pin = String(randomInt(100000, 1000000));
     } while (rooms.has(this.pin));
-    this.link = `${joinOrigin(origin)}/?pin=${this.pin}`;
+    this.origin = joinOrigin(origin);
     this.host = this.attach(socket);
     if (solo) {
       this.host.player = this.game.add('You', avatars[0]);
@@ -142,18 +229,20 @@ class Room {
     if (!solo && !tv.room) tv.room = this;
   }
 
+  get link() {
+    return `${this.tv.outside ? this.tv.publicUrl : this.origin}/?pin=${this.pin}`;
+  }
+
   attach(socket, player) {
     const token = randomUUID();
     const member = { token, room: this, player, socket };
     this.members.set(token, member);
-    socket.member = member;
+    if (socket) socket.member = member;
     send(socket, { type: 'session', pin: this.pin, token });
     return member;
   }
 
-  resume(socket, token) {
-    const member = this.members.get(token);
-    check(member, 'This game has ended.');
+  resume(socket, member) {
     clearTimeout(member.cleanup);
     // After a Wi-Fi drop the old connection can look alive for minutes. The newest one always wins.
     if (member.socket) {
@@ -168,7 +257,7 @@ class Room {
   view(player) {
     return {
       type: 'state', ...this.game.view(player), now: Date.now(),
-      pin: this.pin, solo: this.solo, hostOnline: !!this.host.socket,
+      pin: this.pin, solo: this.solo, auto: this.auto, hostOnline: this.adminRun || !!this.host.socket,
     };
   }
 
@@ -182,7 +271,7 @@ class Room {
         link: host && !this.solo && this.game.phase === 'lobby' ? this.link : undefined,
       });
     }
-    if (onTv) this.tv.publish();
+    if (this.tv.room === this) this.tv.publish();
   }
 
   disconnect(member) {
@@ -200,34 +289,62 @@ class Room {
   }
 
   leave(member) {
-    if (member === this.host) return this.end('The host ended the game.');
-    this.members.delete(member.token);
-    clearTimeout(member.cleanup);
-    if (member.socket) {
-      send(member.socket, { type: 'left' });
-      member.socket.member = null;
-    }
-    member.player.online = false;
-    member.player.left = true;
-    if (this.game.phase === 'lobby') {
-      this.game.players = this.game.players.filter(p => p !== member.player);
-    } else if (this.game.phase === 'question' && this.game.allLocked) {
-      this.finishRound();
-      return;
-    }
+    if (member === this.host) return this.end('The host ended the game.', member);
+    this.dismiss(member);
+    this.game.leave(member.player);
+    this.vacate();
+    this.settle();
+  }
+
+  // With nobody left to play, go back to the lobby instead of on to the podium, where nobody can join.
+  vacate() {
+    if (!['question', 'results'].includes(this.game.phase) || this.game.here.some(p => !p.bot)) return;
+    this.clearTimers();
+    this.game.reset();
+  }
+
+  // The admin runs a guest's game from here on. The guest can keep playing, but no longer end it.
+  takeOver() {
+    if (this.adminRun) return;
+    this.adminRun = true;
+    const guest = this.host;
+    this.host = this.attach();
+    clearTimeout(guest.cleanup);
+    if (!guest.player) this.dismiss(guest, 'The party host runs this game now. Join with the PIN to play.');
+    else if (!guest.socket) return this.disconnect(guest);
     this.publish();
   }
 
-  end(message) {
+  dismiss(member, message) {
+    this.members.delete(member.token);
+    clearTimeout(member.cleanup);
+    if (member.socket) {
+      send(member.socket, { type: 'left', message });
+      member.socket.member = null;
+    }
+  }
+
+  kick(id) {
+    const player = this.game.find(id);
+    this.game.remove(player);
+    const member = [...this.members.values()].find(m => m.player === player);
+    if (member === this.host) member.player = null;
+    else if (member) this.dismiss(member, 'The host removed you from the game.');
+    this.vacate();
+    this.settle();
+  }
+
+  // After someone answered or went away: the round is over once nobody is left to wait for.
+  settle() {
+    if (this.game.phase === 'question' && this.game.allLocked) this.finishRound();
+    else this.publish();
+  }
+
+  // Whoever ended it, if that was a player, doesn't need telling.
+  end(message, by) {
     this.clearTimers();
     this.rooms.delete(this.pin);
-    for (const member of this.members.values()) {
-      clearTimeout(member.cleanup);
-      if (member.socket) {
-        send(member.socket, { type: 'left', message: member !== this.host ? message : undefined });
-        member.socket.member = null;
-      }
-    }
+    for (const member of this.members.values()) this.dismiss(member, member === by ? undefined : message);
     if (this.tv.room === this) this.tv.show([...this.rooms.values()].find(room => !room.solo) ?? null);
     this.tv.room?.publish();
   }
@@ -249,15 +366,30 @@ class Room {
         const now = Date.now();
         if (now >= game.endsAt) return this.finishRound();
         game.lock(player, pick.text, now);
-        if (game.allLocked) this.finishRound();
-        else this.publish();
+        this.settle();
       }, 1300 + Math.random() * 5500));
     }
   }
 
   finishRound() {
-    this.clearTimers();
+    // Throws if the round is over already, and then the timer for the next one has to stay.
     this.game.reveal();
+    this.setAuto(this.auto);
+  }
+
+  setAuto(on) {
+    this.auto = on;
+    if (this.game.phase === 'results') {
+      this.clearTimers();
+      if (on) this.timers.push(setTimeout(() => this.advance(), pause));
+    }
+    this.publish();
+  }
+
+  advance() {
+    this.clearTimers();
+    this.game.next(Date.now());
+    if (this.game.phase === 'question') this.timeRound();
     this.publish();
   }
 
@@ -269,8 +401,13 @@ class Room {
       check(msg.turn === game.turn, 'That question has ended.');
     }
     if (msg.type === 'answer') {
-      game.lock(member.player, msg.text, Date.now());
-      if (game.allLocked) return this.finishRound();
+      try {
+        game.lock(member.player, msg.text, Date.now());
+      } finally {
+        // They can see the refused ones.
+        this.tv.tellAdmins();
+      }
+      return this.settle();
     } else {
       check(member === this.host, 'Only the host can do that.');
       switch (msg.type) {
@@ -289,6 +426,7 @@ class Room {
         case 'showOnTv': {
           check(!this.solo, 'Host a game to use the TV.');
           const before = this.tv.room;
+          check(before === this || !before?.adminRun, 'The TV is busy with another game.');
           this.tv.show(this);
           if (before !== this) before?.publish();
           // Pressing it when the game should be on the TV already means that it isn't.
@@ -306,9 +444,7 @@ class Room {
           return this.finishRound();
         case 'next':
           check(game.phase === 'results', 'Wait for the results.');
-          game.next(Date.now());
-          if (game.phase === 'question') this.timeRound();
-          break;
+          return this.advance();
         case 'again':
           game.replay();
           break;
@@ -320,71 +456,217 @@ class Room {
   }
 }
 
+function runAdmin(rooms, tv, msg, origin) {
+  const { room } = tv;
+  tv.lastPlayed = Date.now();
+  switch (msg.do) {
+    case 'cast':
+      room?.takeOver();
+      return tv.cast();
+    case 'uncast': return tv.uncast();
+    case 'volume':
+      check(typeof msg.value === 'number' && msg.value >= 0 && msg.value <= 1, 'Use a volume from 0 to 1.');
+      tv.volume = msg.value;
+      return tv.publish();
+    case 'banner':
+      check(typeof msg.text === 'string' && msg.text.trim().length <= 80, 'Use at most 80 characters.');
+      tv.banner = msg.text.trim();
+      return tv.publish();
+    case 'outside':
+      check(tv.outside !== null, 'Joining from outside is not set up.');
+      check(typeof msg.on === 'boolean', 'Turn it on or off.');
+      tv.outside = msg.on;
+      // Their links have changed.
+      for (const each of rooms.values()) each.publish();
+      return tv.tellAdmins();
+    case 'create':
+      check(!room, 'A game is already on the TV. End it first.');
+      return new Room(rooms, tv, null, false, origin).publish();
+  }
+  check(room, 'There is no game on the TV.');
+  switch (msg.do) {
+    case 'start': case 'reveal': case 'next': case 'again': case 'addBot':
+      room.act(room.host, { ...msg, type: msg.do });
+      return room.takeOver();
+    case 'end': return room.end('The host ended the game.');
+    case 'kick': return room.kick(msg.id);
+    case 'accept':
+      room.game.accept(msg.id, msg.text);
+      return room.settle();
+    case 'points':
+      room.game.addPoints(room.game.find(msg.id), msg.by);
+      return room.publish();
+    case 'auto':
+      check(typeof msg.on === 'boolean', 'Turn it on or off.');
+      return room.setAuto(msg.on);
+    default: throw new RuleError('Unknown admin action.');
+  }
+}
+
 export function createGameServer() {
   const rooms = new Map();
-  const tv = new Tv(() => joinOrigin(`http://localhost:${server.address().port}`));
-  const server = createServer((req, res) => serve(req, res, rooms).catch(error => {
-    if (error.code === 'ENOENT') return res.writeHead(404).end('Not found');
-    console.error(error);
-    res.writeHead(500).end('Could not load this resource.');
-  }));
-  const live = new WebSocketServer({ server, path: '/live', maxPayload: 2048 });
-  // Notice phones and TVs that vanished without saying so.
-  const heartbeat = setInterval(() => {
-    for (const socket of live.clients) {
-      if (socket.missed) socket.terminate();
-      socket.missed = true;
-      socket.ping();
+  const publicUrl = publicOrigin(process.env.PUBLIC_URL);
+  const tv = new Tv(() => joinOrigin(`http://localhost:${server.address().port}`), publicUrl);
+  // Loading a code and joining are counted apart, so that nobody can block joining by loading pages.
+  const missedJoins = [];
+  const missedCodes = [];
+
+  // For people outside: sixty wrong PINs a minute between all of them, so nobody can try them all.
+  function findFromOutside(pin, misses) {
+    const now = Date.now();
+    while (misses[0] <= now - 60000) misses.shift();
+    check(misses.length < 60, 'Too many wrong PINs. Try again in a minute.');
+    const room = rooms.get(pin);
+    if (room && !room.solo) return room;
+    misses.push(now);
+    throw new RuleError('No game found. Check the PIN and try again.');
+  }
+
+  function mayFetch(path) {
+    const pin = path.match(/^\/qr\/(\d{6})$/)?.[1];
+    if (!pin) return outsideFiles.has(path);
+    try {
+      return tv.outside && !!findFromOutside(pin, missedCodes);
+    } catch {
+      return false;
     }
-  }, 12000);
-  live.on('connection', (socket, req) => {
+  }
+
+  // `outside` is about which listener they came in through. Nothing they send can change it.
+  function listener(outside) {
+    const http = createServer((req, res) => {
+      if (outside && !mayFetch(req.url.split('?')[0])) return res.writeHead(404).end('Not found');
+      serve(req, res, rooms).catch(error => {
+        if (error.code === 'ENOENT') return res.writeHead(404).end('Not found');
+        console.error(error);
+        res.writeHead(500).end('Could not load this resource.');
+      });
+    });
+    const live = new WebSocketServer({
+      server: http, path: '/live', maxPayload: 2048,
+      verifyClient: ({ origin, req }) => {
+        // Another website open on somebody's phone may not use the game behind their back.
+        if (!outside) return !origin || (URL.canParse(origin) && new URL(origin).host === req.headers.host);
+        const open = [...live.clients].filter(socket => socket.readyState === WebSocket.OPEN);
+        if (open.length < 200) return true;
+        // Someone who isn't in a game makes room.
+        const idle = open.find(socket => !socket.member);
+        idle?.terminate();
+        return !!idle;
+      },
+    });
+    // Notice phones and TVs that vanished without saying so.
+    const heartbeat = setInterval(() => {
+      for (const socket of live.clients) {
+        if (socket.missed) socket.terminate();
+        socket.missed = true;
+        socket.ping();
+      }
+    }, 12000);
+    live.on('connection', (socket, req) => connected(socket, req, outside));
+    http.on('close', () => {
+      clearInterval(heartbeat);
+      live.close();
+    });
+    return http;
+  }
+
+  // The room someone wants to enter, and their seat if they had one. The same answer for a wrong PIN and a
+  // wrong token, so resuming can't be used to look for PINs either.
+  function find(msg, outside) {
+    check(['lookup', 'join', 'resume'].includes(msg.type), 'Join the game first.');
+    // Those who are already playing can always come back.
+    if (outside && msg.type !== 'resume') check(tv.outside, 'Joining from outside is off. Connect to the Wi-Fi and scan the code again.');
+    if (msg.type === 'resume') {
+      const room = rooms.get(msg.pin);
+      const member = room?.members.get(msg.token);
+      check(member && !(outside && member === room.host), 'This game has ended.');
+      return { room, member };
+    }
+    const room = outside ? findFromOutside(msg.pin, missedJoins) : rooms.get(msg.pin);
+    check(room, 'No game found. Check the PIN and try again.');
+    check(!room.solo, 'This game is not open for joining.');
+    return { room };
+  }
+
+  function connected(socket, req, outside) {
     socket.on('pong', () => { socket.missed = false; });
-    socket.on('message', data => {
-      let msg;
+    const origin = req.headers.origin || `http://${req.headers.host}`;
+    socket.on('message', async data => {
+      // Messages can still come in after we have hung up.
+      if (socket.readyState !== WebSocket.OPEN) return;
+      if (outside) {
+        const second = Math.floor(Date.now() / 1000);
+        if (socket.second !== second) Object.assign(socket, { second, count: 0 });
+        if (++socket.count > 40) return socket.close(1008);
+      }
+      let msg, found;
       try {
-        msg = JSON.parse(data);
+        try {
+          msg = JSON.parse(data);
+        } catch {
+          throw new RuleError("That didn't go through. Try again.");
+        }
         check(typeof msg?.type === 'string', 'Missing game action.');
+        if (outside) check(outsideActions.has(msg.type), 'That only works on the Wi-Fi.');
         if (msg.type === 'tv') {
           tv.screens.set(socket, joinOrigin(`http://${req.headers.host}`));
           tv.publish();
           tv.room?.publish();
           return;
         }
+        if (msg.type === 'admin') {
+          if (msg.do !== undefined) {
+            check(tv.admins.has(socket), 'Open the admin link first.');
+            return await runAdmin(rooms, tv, msg, origin);
+          }
+          check(isAdminKey(msg.key), 'This admin link is wrong.');
+          tv.admins.add(socket);
+          return tv.tellAdmins();
+        }
         if (socket.member) return socket.member.room.act(socket.member, msg);
         if (msg.type === 'create') {
-          const origin = req.headers.origin || `http://${req.headers.host}`;
           new Room(rooms, tv, socket, msg.solo === true, origin).publish();
           return;
         }
-        const room = rooms.get(msg.pin);
-        check(room, 'No game found. Check the PIN and try again.');
-        if (msg.type === 'resume') {
-          room.resume(socket, msg.token);
-        } else {
-          check(!room.solo, 'This game is not open for joining.');
-          if (msg.type === 'lookup') return send(socket, { type: 'found', pin: msg.pin });
-          check(msg.type === 'join', 'Join the game first.');
-          room.attach(socket, room.game.add(msg.name, msg.avatar));
-        }
+        found = find(msg, outside);
+        const { room, member } = found;
+        if (msg.type === 'lookup') return send(socket, { type: 'found', pin: msg.pin });
+        if (member) room.resume(socket, member);
+        else room.attach(socket, room.game.add(msg.name, msg.avatar));
         room.publish();
       } catch (error) {
         if (!(error instanceof RuleError)) console.error(error);
         send(socket, {
-          type: 'error', action: msg?.type,
+          type: 'error', action: msg?.type, do: msg?.do,
           message: error instanceof RuleError ? error.message : "That didn't go through. Try again.",
         });
+        // Someone outside who isn't in a game and keeps getting it wrong is guessing.
+        if (outside && !socket.member && !found) {
+          socket.strikes = (socket.strikes ?? 0) + 1;
+          if (socket.strikes >= 8) socket.close(1008);
+        }
       }
     });
-    socket.on('error', error => console.error('Player connection:', error.message));
+    socket.on('error', error => { if (!outside) console.error('Player connection:', error.message); });
     socket.on('close', () => {
+      tv.admins.delete(socket);
       if (tv.screens.delete(socket)) tv.lost();
       if (socket.member) socket.member.room.disconnect(socket.member);
     });
-  });
+  }
+
+  const server = listener(false);
+  if (publicUrl) {
+    // Only for Tailscale Funnel on this same computer, which passes on what comes in at PUBLIC_URL.
+    server.outside = listener(true).on('error', error => console.error('Joining from outside:', error.message));
+    server.on('listening', () => server.outside.listen(Number(process.env.PUBLIC_PORT || 4318), '127.0.0.1'));
+  }
   server.on('close', () => {
-    clearInterval(heartbeat);
+    server.outside?.close();
+    tv.admins.clear();
+    clearTimeout(tv.retry);
     for (const room of rooms.values()) room.end('Server stopped.');
-    live.close();
   });
   return server;
 }

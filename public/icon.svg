@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Krahoot</title>
-  <rect width="64" height="64" rx="10" fill="#0d2b3a"/>
-  <g fill="none" stroke="#fff"><circle cx="32" cy="32" r="22" stroke-width="6"/><circle cx="32" cy="32" r="12" stroke-width="4"/></g>
-  <circle cx="32" cy="32" r="5" fill="#f06aa8"/>
+  <rect width="64" height="64" rx="12" fill="#ff4d97"/>
+  <circle cx="19" cy="32" r="14" fill="#fff"/><circle cx="46" cy="32" r="14" fill="#fff"/>
+  <circle cx="23" cy="36" r="7" fill="#17091f"/><circle cx="50" cy="36" r="7" fill="#17091f"/>
 </svg>
