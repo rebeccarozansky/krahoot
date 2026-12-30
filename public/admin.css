@@ -33,7 +33,7 @@ body, h1, h2, p, ol, dl, dd { margin: 0; padding: 0; }
 ol { list-style: none; }
 /* The same poster type as the game. */
 h1, h2 { font-weight: 900; font-stretch: 62%; line-height: 1; word-spacing: .08em; text-transform: uppercase; }
-#count { margin-left: .2em; }
+#count, #refused-count { margin-left: .2em; }
 h1 { font-size: 40px; }
 h2 { font-size: 28px; }
 button, input, select { font: inherit; color: inherit; min-width: 0; }
@@ -74,6 +74,7 @@ section { display: grid; gap: 12px; padding: 24px 0; border-bottom: 1px solid va
 #now { padding-top: calc(16px + env(safe-area-inset-top)); gap: 8px; }
 #players { border: none; }
 .heading, .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.heading { min-height: 44px; }
 .line p, .line span { min-width: 0; }
 .pair { display: flex; gap: 8px; }
 .pair input { flex: 1; }
@@ -97,8 +98,10 @@ section { display: grid; gap: 12px; padding: 24px 0; border-bottom: 1px solid va
 #clock, #level, #count, .score, #pin { font-variant-numeric: tabular-nums; }
 /* Three lines are kept free, so a longer question doesn't move the controls under a thumb. */
 #prompt { min-height: 4.05em; font-size: 20px; font-weight: 700; }
-#status, dt, #count, #empty, .note, #banner-now { color: var(--muted); }
+#status, dt, #count, #refused-count, #empty, .note, #banner-now { color: var(--muted); }
 #refused { margin: 4px 0 12px; }
+/* Always this high, so that answers coming in don't move the controls under a thumb. */
+#refused ol { height: 184px; margin-top: 4px; overflow-y: auto; border: solid var(--line); border-width: 1px 0; }
 #refused li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

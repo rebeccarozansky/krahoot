@@ -136,10 +136,12 @@ function render() {
   }
 
   text($('#tv-status'), tv.casting ? leaving ? 'Taking the game off the TV...' : 'Connecting. This can take half a minute.' : tv.connected ? 'Connected' : 'Not connected');
-  text($('#tv'), tv.connected ? 'Take off TV' : 'Put on TV');
+  if (!tv.connected) $('#tv').disarm?.();
+  // While it asks "Sure?", leave it.
+  if (!$('#tv').armedAt) text($('#tv'), tv.connected ? 'Take off TV' : 'Put on TV');
   $('#tv').disabled = tv.casting;
-  text($('#banner-now'), tv.banner && `Showing now: ${tv.banner}`);
-  $('#banner-now').hidden = $('#clear').hidden = !tv.banner;
+  text($('#banner-now'), tv.banner ? `Showing now: ${tv.banner}` : 'No message showing');
+  $('#clear').disabled = !tv.banner;
 
   $('#game').hidden = !state.pin;
   $('#auto').checked = state.auto;
@@ -196,7 +198,8 @@ function renderRefused(asking) {
     slot.row.inert = false;
     fillSlot(slot, group);
   }
-  $('#refused').hidden = !slots.length;
+  $('#refused').hidden = !asking;
+  text($('#refused-count'), String(slots.filter(slot => !slot.row.inert).length));
 }
 
 function fillSlot({ row }, { id, text: answer, names }) {
@@ -298,7 +301,10 @@ $('#mute').addEventListener('click', event => {
   if (value) loud = value;
   setVolume(value ? 0 : loud, event.target);
 });
-$('#tv').addEventListener('click', event => send(state.tv.connected ? 'uncast' : 'cast', {}, event.target));
+$('#tv').addEventListener('click', event => {
+  if (!state.tv.connected) send('cast', {}, event.target);
+  else if (confirmed(event.target, 'Sure?')) send('uncast', {}, event.target);
+});
 $('#banner-form').addEventListener('submit', event => {
   event.preventDefault();
   send('banner', { text: $('#banner').value.trim() }, event.target);

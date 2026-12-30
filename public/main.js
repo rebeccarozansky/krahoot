@@ -116,15 +116,22 @@ function showBanner(text) {
 
 // Without the entrance or going back to the top.
 function redraw() {
+  const typing = $('#answer-form input');
+  const focused = typing && typing === document.activeElement;
   stage.classList.add('still');
   stage.innerHTML = shown = screens[game.phase](game, settings);
+  const field = typing && $('#answer-form input');
+  if (!field) return;
+  field.value = typing.value;
+  if (focused) field.focus({ preventScroll: true });
 }
 
 function update(next) {
   const same = game?.pin === next.pin && game.phase === next.phase && game.turn === next.turn;
   const wasPlaying = !!game?.me;
   const hadAnswer = !!game?.me?.answer;
-  const newLink = same && game.link !== next.link;
+  // The admin switched between the public join link and the Wi-Fi one, or took over from this host.
+  const changed = same && (game.link !== next.link || game.host !== next.host);
   game = next;
   hadTv ||= !!game.onTv;
   quieten();
@@ -133,8 +140,8 @@ function update(next) {
   else if (game.me?.answer && !hadAnswer) sounds.play('locked');
   if (!same || wasPlaying !== !!game.me) {
     show();
-  } else if (newLink) {
-    // The admin switched between the public join link and the Wi-Fi one.
+  } else if (changed) {
+    if (dialog.open) dialog.close();
     redraw();
     if (tv) ui.fitRoster();
   } else if (game.phase === 'lobby') {

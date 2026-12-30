@@ -16,21 +16,20 @@ export class Game {
   players = [];
   nextId = 1;
   turn = 0;
-  used = new Set();
   ranked = [];
 
-  // People who left keep their place in the table, but nothing else.
-  get here() {
-    return this.players.filter(p => !p.left);
+  // The questions already played, which games can share.
+  constructor(used = new Set()) {
+    this.used = used;
   }
 
   add(name, avatar, bot = false) {
     check(this.phase !== 'podium', 'This game is over. Wait for the next one.');
-    check(this.here.length < 100, 'The lobby is full.');
+    check(this.players.length < 100, 'The lobby is full.');
     check(typeof name === 'string' && avatars.includes(avatar), 'Choose a name and an avatar.');
     name = name.trim().replace(/\s+/g, ' ');
     check(name && name.length <= nameLimit, `Use a name between 1 and ${nameLimit} characters.`);
-    check(!this.here.some(p => p.name.toLowerCase() === name.toLowerCase()), 'That name is taken. Choose another.');
+    check(!this.players.some(p => p.name.toLowerCase() === name.toLowerCase()), 'That name is taken. Choose another.');
     const player = { id: this.nextId++, name, avatar, bot, online: true, ...freshScore() };
     // Latecomers count as having skipped the questions so far, so they start at the bottom of the table.
     const missed = { question: this.index, results: this.index + 1 }[this.phase] ?? 0;
@@ -161,14 +160,10 @@ export class Game {
     this.rank();
   }
 
-  // Only the best twenty of those who left stay in the table, so coming and going can't fill it up.
+  // The final podium stays as it was, whoever goes home first.
   leave(player) {
-    player.online = false;
-    player.left = true;
-    const left = this.players.filter(p => p.left).sort((a, b) => b.score - a.score);
-    const gone = new Set(left.filter((p, i) => this.phase === 'lobby' || !p.score || i >= 20));
-    this.players = this.players.filter(p => !gone.has(p));
-    this.rank();
+    if (this.phase !== 'podium') return this.remove(player);
+    this.players = this.players.filter(p => p !== player);
   }
 
   addPoints(player, by) {
@@ -184,13 +179,11 @@ export class Game {
 
   reset() {
     this.phase = 'lobby';
-    // A phone that is asleep keeps its seat. Only people who pressed Leave are gone.
-    this.players = this.here;
     for (const player of this.players) Object.assign(player, freshScore());
   }
 
   view(player) {
-    const view = { phase: this.phase, turn: this.turn, size: this.here.length };
+    const view = { phase: this.phase, turn: this.turn, size: this.players.length };
     if (player) view.me = { ...identity(player), score: player.score };
     if (this.phase === 'lobby') {
       view.roster = this.players.map(p => ({ ...identity(p), online: p.online }));
@@ -205,7 +198,7 @@ export class Game {
     if (this.phase === 'question') {
       view.endsAt = this.endsAt;
       view.seconds = this.seconds;
-      view.locked = this.here.filter(p => p.pick).length;
+      view.locked = this.players.filter(p => p.pick).length;
       if (player?.pick) view.me.answer = player.pick.text;
     } else {
       view.leaders = this.ranked.slice(0, 5).map(p => ({ ...identity(p), score: p.score }));

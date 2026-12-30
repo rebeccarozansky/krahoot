@@ -15,6 +15,9 @@ const outsideFiles = new Set(['/', '/index.html', '/style.css', '/main.js', '/vi
   '/avatars.svg', '/icon.svg', '/logo.svg', '/archivo.woff2']);
 const outsideActions = new Set(['lookup', 'join', 'resume', 'answer', 'leave']);
 
+// How long a phone may be asleep before its player is taken out of the lobby.
+const patience = 900000;
+
 // How long the results stay up when rounds advance by themselves.
 const pause = 10000;
 
@@ -84,6 +87,8 @@ function send(socket, message) {
 class Tv {
   screens = new Map();
   admins = new Set();
+  // Questions the party has had, so that the next game brings new ones, in whichever room it is.
+  used = new Set();
   room = null;
   lastPlayed = 0;
   casting = false;
@@ -205,7 +210,6 @@ class Tv {
 }
 
 class Room {
-  game = new Game();
   members = new Map();
   timers = [];
 
@@ -214,6 +218,7 @@ class Room {
     this.rooms = rooms;
     this.tv = tv;
     this.solo = solo;
+    this.game = new Game(solo ? undefined : tv.used);
     this.auto = !solo;
     this.adminRun = !socket;
     do {
@@ -276,31 +281,46 @@ class Room {
 
   disconnect(member) {
     member.socket = null;
+    member.goneAt = Date.now();
     if (member.player) member.player.online = false;
     // Keep the seat across a refresh, or while a phone is asleep in a pocket.
     if (member === this.host) {
       member.cleanup = setTimeout(() => this.end('The host disconnected.'), 3600000);
     } else {
       member.cleanup = setTimeout(() => {
-        if (this.game.phase === 'lobby') this.leave(member);
-      }, 900000);
+        this.sweep();
+        this.publish();
+      }, patience);
     }
     this.publish();
+  }
+
+  // In the lobby, people who have been gone for too long lose their seat. During a game they keep it.
+  sweep() {
+    if (this.game.phase !== 'lobby') return;
+    for (const member of this.members.values()) {
+      // Timers can be a moment early.
+      if (member === this.host || member.socket || Date.now() - member.goneAt < patience - 1000) continue;
+      this.dismiss(member);
+      this.game.remove(member.player);
+    }
   }
 
   leave(member) {
     if (member === this.host) return this.end('The host ended the game.', member);
     this.dismiss(member);
     this.game.leave(member.player);
-    this.vacate();
+    this.vacate(member.player);
     this.settle();
   }
 
-  // With nobody left to play, go back to the lobby instead of on to the podium, where nobody can join.
-  vacate() {
-    if (!['question', 'results'].includes(this.game.phase) || this.game.here.some(p => !p.bot)) return;
+  // When the last person who was really there goes, back to the lobby instead of on to the podium, where nobody can join.
+  vacate(gone) {
+    if (!['question', 'results'].includes(this.game.phase)) return;
+    if (this.game.players.some(p => !p.bot && (p.online || !gone.online))) return;
     this.clearTimers();
     this.game.reset();
+    this.sweep();
   }
 
   // The admin runs a guest's game from here on. The guest can keep playing, but no longer end it.
@@ -310,7 +330,7 @@ class Room {
     const guest = this.host;
     this.host = this.attach();
     clearTimeout(guest.cleanup);
-    if (!guest.player) this.dismiss(guest, 'The party host runs this game now. Join with the PIN to play.');
+    if (!guest.player) this.dismiss(guest, `The party host runs this game now. Join with PIN ${this.pin} to play.`);
     else if (!guest.socket) return this.disconnect(guest);
     this.publish();
   }
@@ -330,7 +350,7 @@ class Room {
     const member = [...this.members.values()].find(m => m.player === player);
     if (member === this.host) member.player = null;
     else if (member) this.dismiss(member, 'The host removed you from the game.');
-    this.vacate();
+    this.vacate(player);
     this.settle();
   }
 
@@ -447,6 +467,7 @@ class Room {
           return this.advance();
         case 'again':
           game.replay();
+          this.sweep();
           break;
         default:
           throw new RuleError('Unknown game action.');

@@ -275,27 +275,95 @@ test('100 people fit, and the next is turned away', () => {
   assert.throws(() => game.add('Late', 'Jelly'), /full/);
 });
 
-test('people who left make room, free their name and cannot pile up', () => {
+test('people who left are out of the table, and everything counts the same people', () => {
   const game = new Game();
   const all = Array.from({ length: 100 }, (_, i) => game.add(`Guest${i}`, 'Jelly'));
   game.start(3, 15, 0, 'All topics');
   for (const player of all.slice(0, 40)) game.lock(player, game.question.groups[4][0].text, 100);
   game.reveal();
-  for (const player of all.slice(40, 60)) game.leave(player);
-  assert.equal(game.players.length, 80);
-  for (const player of all.slice(0, 40)) game.leave(player);
-  assert.equal(game.view().size, 40);
-  // Those without points are gone, and twenty of the others stay in the table.
-  assert.equal(game.players.length, 60);
+  for (const player of all.slice(0, 60)) game.leave(player);
+  const { size, me, leaders } = game.view(all[99]);
+  assert.deepEqual([size, me.place], [40, 40]);
+  assert.equal(leaders[0].name, 'Guest60');
   for (let i = 0; i < 60; i++) game.add(`Guest${i}`, 'Jelly');
   assert.throws(() => game.add('Late', 'Jelly'), /full/);
-  for (let i = 0; i < 500; i++) {
-    game.leave(game.here.at(-1));
-    game.add(`Again${i}`, 'Jelly');
+  // Someone who comes late still comes after everyone who has played.
+  assert.equal(game.ranked.at(-1).name, 'Guest59');
+  assert.equal(game.view(game.ranked.at(-1)).me.place, 100);
+  while (game.phase !== 'podium') {
+    game.next(0);
+    if (game.phase === 'question') game.reveal();
   }
-  assert.equal(game.players.length, 120);
-  // They still come after everyone who has played.
-  assert.equal(game.ranked.at(-1).name, 'Again499');
+  const winner = game.ranked[0];
+  game.leave(winner);
+  assert.equal(game.view().leaders[0].id, winner.id);
+  game.replay();
+  assert.equal(game.view().roster.length, 99);
+});
+
+test('a new room goes on with new questions, and solo games leave them alone', { timeout: 5000 }, async t => {
+  const { connect } = await serve(t);
+  const play = async solo => {
+    const host = await connect();
+    host.send('create', { solo });
+    await host.read('state');
+    if (!solo) host.send('playToo', { name: 'Hosty', avatar: 'Crab' });
+    host.send('start', { length: 10, seconds: 40, pack: 'North Carolina' });
+    const prompts = [];
+    for (let turn = 1; turn <= 10; turn++) {
+      prompts.push((await host.read('state', s => s.phase === 'question' && s.turn === turn)).prompt);
+      host.send('reveal', { turn });
+      host.send('next', { turn });
+    }
+    host.send('leave');
+    await host.read('left');
+    return prompts;
+  };
+  const total = questions.filter(q => q.topic === 'North Carolina').length;
+  const first = await play(false);
+  await play(true);
+  assert.equal(new Set([...first, ...await play(false)]).size, Math.min(20, total));
+});
+
+test('people who are gone for a quarter of an hour lose their seat in the lobby', { timeout: 5000 }, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const { connect } = await serve(t);
+  const [host, a, b, c] = await Promise.all([connect(), connect(), connect(), connect()]);
+  host.send('create');
+  const { pin } = await host.read('session');
+  for (const [client, name] of [[a, 'A'], [b, 'B'], [c, 'C']]) client.send('join', { pin, name, avatar: 'Crab' });
+  await host.read('state', s => s.size === 3);
+  host.send('start', { length: 3, seconds: 15 });
+  await host.read('state', s => s.phase === 'question');
+  a.socket.terminate();
+  await b.read('state');
+  // Gone for long enough, but during a game: A keeps the seat.
+  for (let turn = 1; turn <= 3; turn++) {
+    host.send('reveal', { turn });
+    await host.read('state', s => s.phase === 'results' && s.turn === turn);
+    if (turn === 1) {
+      host.send('x');
+      await host.read('error');
+      t.mock.timers.tick(1);
+    }
+    host.send('next', { turn });
+    await host.read('state', s => s.turn > turn || s.phase === 'podium');
+  }
+  t.mock.timers.tick(900000);
+  c.socket.terminate();
+  host.send('again');
+  const { roster } = await host.read('state', s => s.phase === 'lobby');
+  assert.equal(roster.some(p => p.name === 'A'), false);
+  assert.equal(roster.some(p => p.name === 'B'), true);
+
+  // The last one who is really there leaves. C is only asleep, and that doesn't keep the game going.
+  host.send('start', { length: 3, seconds: 15 });
+  await host.read('state', s => s.phase === 'question');
+  await new Promise(setImmediate);
+  b.send('leave');
+  assert.deepEqual((await host.read('state', s => s.phase === 'lobby')).roster.map(p => p.name), ['C']);
+  t.mock.timers.tick(900000);
+  await host.read('state', s => s.size === 0);
 });
 
 test('someone who stops reading is dropped before they fill up the memory', { timeout: 5000 }, async t => {
@@ -373,7 +441,7 @@ test('the admin takes over a guest game by running it', { timeout: 5000 }, async
       host.send('leave');
       await host.read('left');
     } else {
-      assert.match((await host.read('left')).message, /party host/);
+      assert.match((await host.read('left')).message, new RegExp(pin));
       host.send('resume', { pin, token });
       assert.match((await host.read('error')).message, /ended/);
     }

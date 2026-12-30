@@ -316,7 +316,7 @@ export function help() {
 
 export function leavePrompt(host) {
   return `<h2 id="dialog-title">${host ? 'End the game?' : 'Leave the game?'}</h2>
-    <p class="muted">${host ? 'This will close the game for everyone.' : 'You will leave this game and return home.'}</p>
+    <p class="muted">${host ? 'This will close the game for everyone.' : 'You will lose your points.'}</p>
     <div class="confirm">${button('close', 'Cancel', 'button secondary')}
     ${button('leave', host ? 'End game' : 'Leave game')}</div>`;
 }
