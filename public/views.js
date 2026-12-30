@@ -42,7 +42,7 @@ export function navigation(screen, host) {
 }
 
 export function home() {
-  return `<section class="hero enter">
+  return `<section class="hero">
     <div class="intro">
       <h1><img src="/logo.svg" alt="Krahoot"></h1>
       <p class="tagline">Rarer answers. Bigger scores.</p>
@@ -51,6 +51,7 @@ export function home() {
       <form id="pin-form">
         <input type="text" id="pin" aria-label="Game PIN" name="pin" placeholder="Game PIN"
           inputmode="numeric" autocomplete="off" enterkeyhint="go" maxlength="7">
+        <p class="error" role="alert" hidden></p>
         <button class="button primary">Join game</button>
       </form>
       <div class="other-ways">
@@ -62,7 +63,7 @@ export function home() {
 }
 
 export function profile(pin, host = false) {
-  return `<form id="profile-form" class="profile${host ? '' : ' panel enter'}">
+  return `<form id="profile-form" class="profile${host ? '' : ' panel'}">
     <h1 id="${host ? 'dialog-title' : 'join-title'}">${host ? 'Play as host' : 'Join game'}</h1>
     ${host ? '' : `<p class="muted">Game PIN: ${formatPin(pin)}</p>`}
     <input name="name" type="text" placeholder="Your nickname" maxlength="${nameLimit}" aria-label="Your nickname"
@@ -89,7 +90,7 @@ export function roster(s) {
 }
 
 export function lobby(s, settings) {
-  return `<section class="lobby enter">
+  return `<section class="lobby">
     <h1 class="page-title">${s.solo ? 'Solo game' : s.host ? 'Game lobby' : "You're in!"}</h1>
     ${s.link ? `<div class="panel invitation">
       <div class="pin-details">
@@ -128,7 +129,7 @@ function answerArea(s) {
   if (!s.me) return '<p class="muted waiting">Waiting for answers on player devices</p>';
   if (s.me.answer) return `<p class="locked">${icon('check')} Locked in: ${escapeText(s.me.answer)}</p>`;
   return `<form id="answer-form">
-    <input name="answer" type="text" aria-label="Your answer" placeholder="Type your answer..." maxlength="80"
+    <input name="answer" type="text" aria-label="Your answer" placeholder="Type your answer" maxlength="80"
       enterkeyhint="send" autocomplete="off" autocorrect="off" spellcheck="false" required>
     <button class="button primary">Lock in</button>
     <p class="error" role="alert" hidden></p>
@@ -136,7 +137,7 @@ function answerArea(s) {
 }
 
 export function question(s) {
-  return `<section class="round enter">
+  return `<section class="round">
     <div class="question-info">
       <b>Question ${s.number} of ${s.rounds}</b>
       <span id="timer" role="timer" aria-label="Seconds remaining"><b>${s.seconds}</b></span>
@@ -177,7 +178,7 @@ function board(title, players, me, rare = false) {
 export function results(s) {
   const last = s.number === s.rounds;
   const pick = s.me?.pick;
-  return `<section class="results enter">
+  return `<section class="results">
     <h1 class="page-title">Round ${s.number} results</h1>
     <p class="subheading">${escapeText(s.prompt)}</p>
     <div class="boards">
@@ -185,7 +186,7 @@ export function results(s) {
       ${board('Rarest answers', s.rarest, s.me, true)}
     </div>
     <div class="result-note">
-      ${s.me ? `<span>Your answer: <b>${pick ? `${escapeText(pick.text)} &middot; ${tiers[pick.tier].name} +${score(pick.points)}` : 'Time up! +0'}</b></span>` : ''}
+      ${s.me ? `<span>Your answer: <b>${pick ? `${escapeText(pick.text)}, ${tiers[pick.tier].name} +${score(pick.points)}` : 'No answer +0'}</b></span>` : ''}
       ${pick?.text === s.example ? '' : `<span>Legendary answer: <b>${escapeText(s.example)}</b></span>`}
     </div>
     ${s.host ? button('next', `${last ? 'Show podium' : 'Next question'}`, 'button primary proceed')
@@ -206,12 +207,12 @@ export function podium(s) {
   const [first, second, third, ...others] = s.leaders;
   const confetti = Array.from({ length: 48 }, (_, i) => `<i style="left:${(19 * i) % 100}%;--delay:${i % 13 * .22}s;--color:var(--confetti-${i % 4})"></i>`).join('');
   return `<div class="confetti" aria-hidden="true">${confetti}</div>
-    <section class="podium enter">
+    <section class="podium">
       <h1 class="page-title">Final podium</h1>
       <ol class="steps">${podiumStep(second, 2)}${podiumStep(first, 1)}${podiumStep(third, 3)}</ol>
       <div class="runners">${others.map((p, i) =>
         `<div><b>${i + 4}</b> ${avatar(p.avatar)}${name(p)}<strong>${score(p.score)} pts</strong></div>`).join('')}</div>
-      ${s.me ? `<p class="placement">You finished <strong>#${s.me.place}</strong> with <strong>${score(s.me.score)} points</strong></p>` : ''}
+      ${s.me ? `<p class="placement">You finished <strong>#${s.me.place}</strong> with <strong>${score(s.me.score)} pts</strong></p>` : ''}
       ${s.host ? button('again', `Play again`, 'button primary proceed')
         : '<p class="waiting">Waiting for the host</p>'}
     </section>`;

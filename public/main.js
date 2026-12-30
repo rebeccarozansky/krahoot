@@ -99,7 +99,7 @@ function goHome() {
 
 function reportError({ action, message }) {
   if (action === 'resume') goHome();
-  const form = action === 'answer' ? $('#answer-form') : ['join', 'playToo'].includes(action) ? $('#profile-form') : null;
+  const form = action === 'answer' ? $('#answer-form') : action === 'lookup' ? $('#pin-form') : ['join', 'playToo'].includes(action) ? $('#profile-form') : null;
   if (form) {
     const error = form.querySelector('.error');
     error.hidden = false;
@@ -107,7 +107,6 @@ function reportError({ action, message }) {
     form.querySelector('input').select();
   } else {
     notice(message);
-    if (action === 'lookup') $('#pin')?.select();
   }
 }
 
@@ -195,10 +194,7 @@ document.addEventListener('submit', event => {
   const data = Object.fromEntries(new FormData(form));
   switch (form.id) {
     case 'pin-form':
-      if (data.pin.length !== 6) {
-        $('#pin').focus();
-        return notice('Enter a 6-digit game PIN.');
-      }
+      if (data.pin.length !== 6) return reportError({ action: 'lookup', message: 'Enter a 6-digit game PIN.' });
       send('lookup', data);
       break;
     case 'profile-form':
@@ -225,8 +221,8 @@ document.addEventListener('click', async event => {
       try {
         if (document.fullscreenElement) await document.exitFullscreen();
         else await document.documentElement.requestFullscreen();
-      } catch (error) {
-        notice(`Full screen unavailable: ${error.message}`);
+      } catch {
+        notice("This browser won't go full screen.");
       }
       break;
     case 'back': goHome(); break;

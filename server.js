@@ -32,7 +32,7 @@ async function serve(req, res, rooms) {
   const pin = path.match(/^\/qr\/(\d{6})$/)?.[1];
   if (pin && rooms.has(pin)) {
     const svg = await QRCode.toString(rooms.get(pin).link, {
-      type: 'svg', margin: 1, color: { dark: '#0d2b3a' },
+      type: 'svg', margin: 0, color: { dark: '#0d2b3a' },
     });
     res.writeHead(200, { 'Content-Type': mime.svg, 'Cache-Control': 'no-store' });
     res.end(svg);
@@ -262,7 +262,7 @@ export function createGameServer() {
         if (!(error instanceof RuleError)) console.error(error);
         send(socket, {
           type: 'error', action: msg?.type,
-          message: error instanceof RuleError ? error.message : 'Could not process that action.',
+          message: error instanceof RuleError ? error.message : "That didn't go through. Try again.",
         });
       }
     });
