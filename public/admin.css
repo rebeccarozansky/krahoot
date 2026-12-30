@@ -102,6 +102,10 @@ section { display: grid; gap: 12px; padding: 24px 0; border-bottom: 1px solid va
 #refused { margin: 4px 0 12px; }
 /* Always this high, so that answers coming in don't move the controls under a thumb. */
 #refused ol { height: 184px; margin-top: 4px; overflow-y: auto; border: solid var(--line); border-width: 1px 0; }
+/* A number question has nothing to refuse. The room stays, so that the controls do too. */
+#refused { position: relative; }
+#refused > p { position: absolute; inset: 0 0 auto; color: var(--muted); }
+#refused:not(.none) > p, #refused.none > :not(p) { visibility: hidden; }
 #refused li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -1,5 +1,5 @@
 import { closest, deal, normalize } from './questions.js';
-import { avatars, durations, lengths, nameLimit, packs, tiers } from './public/rules.js';
+import { avatars, durations, formatNumber, lengths, nameLimit, packs, parseNumber, placePoints, tiers } from './public/rules.js';
 
 export class RuleError extends Error {}
 
@@ -9,6 +9,8 @@ export function check(condition, message) {
 
 const bots = ['Bubbles', 'Inky', 'Coral', 'Shelly', 'Finn', 'Pearl', 'Sunny', 'Reef'];
 const identity = ({ id, name, avatar, bot }) => ({ id, name, avatar, bot });
+// Only for the colors: how rare an answer looks when it is the closest, the second closest and so on.
+const placeTiers = [4, 3, 3, 2, 2, 2, 1, 1, 1];
 const freshScore = () => ({ score: 0, time: 0, pick: null, refused: null });
 
 export class Game {
@@ -69,6 +71,11 @@ export class Game {
     for (const player of this.players) player.pick = player.refused = null;
   }
 
+  // The closest number wins, instead of the rarest answer.
+  get numeric() {
+    return this.question.value !== undefined;
+  }
+
   // The last question counts double.
   get double() {
     return this.index === this.deck.length - 1;
@@ -78,6 +85,12 @@ export class Game {
     check(this.phase === 'question' && now < this.endsAt, 'Time is up for this question.');
     check(player && !player.pick, 'Only one answer per player.');
     check(typeof text === 'string' && text.length <= 80, 'Enter a shorter answer.');
+    if (this.numeric) {
+      const guess = parseNumber(text);
+      check(guess !== undefined, 'Type just a number, like 2.5 million.');
+      player.pick = { text: formatNumber(guess), guess, elapsed: now - this.started };
+      return;
+    }
     const key = normalize(text);
     const answer = this.question.answers.get(key) ?? closest(this.question, key);
     const elapsed = now - this.started;
@@ -125,7 +138,8 @@ export class Game {
   reveal() {
     check(this.phase === 'question', 'There is no open question.');
     this.phase = 'results';
-    for (const group of this.answerGroups().values()) {
+    if (this.numeric) this.scoreGuesses();
+    else for (const group of this.answerGroups().values()) {
       for (const { pick } of group) pick.points = this.split(pick.points, group.length);
     }
     for (const player of this.players) {
@@ -136,8 +150,21 @@ export class Game {
     this.rank();
   }
 
+  // Everyone equally far off, over or under, shares a place and gets all of its points.
+  scoreGuesses() {
+    const picks = this.players.filter(p => p.pick).map(p => p.pick);
+    // Rounded, because 0.3 - 0.2 is not quite 0.2 - 0.1.
+    for (const pick of picks) pick.off = Number(Math.abs(pick.guess - this.question.value).toFixed(6));
+    const distances = [...new Set(picks.map(p => p.off))].sort((a, b) => a - b);
+    for (const pick of picks) {
+      pick.place = distances.indexOf(pick.off);
+      pick.tier = placeTiers[pick.place] ?? 0;
+      pick.points = placePoints(pick.place) * (this.double ? 2 : 1);
+    }
+  }
+
   answerGroups() {
-    return Map.groupBy(this.players.filter(p => p.pick), p => p.pick.text);
+    return Map.groupBy(this.players.filter(p => p.pick), p => p.pick.guess ?? p.pick.text);
   }
 
   rank() {
@@ -146,7 +173,8 @@ export class Game {
     this.rarest = [...this.answerGroups().values()].map(group => {
       const first = group.reduce((a, b) => b.pick.elapsed < a.pick.elapsed ? b : a);
       return { ...identity(first), ...first.pick, others: group.length - 1 };
-    }).sort((a, b) => b.points - a.points || a.elapsed - b.elapsed).slice(0, 5);
+      // Only guesses have a place. Far down, several places are worth the same.
+    }).sort((a, b) => a.place - b.place || b.points - a.points || a.elapsed - b.elapsed).slice(0, 5);
   }
 
   find(id) {
@@ -194,6 +222,7 @@ export class Game {
       view.number = this.index + 1;
       view.prompt = this.question.prompt;
       view.double = this.double;
+      if (this.numeric) view.unit = this.question.unit;
     }
     if (this.phase === 'question') {
       view.endsAt = this.endsAt;
@@ -205,7 +234,8 @@ export class Game {
       if (player) view.me.place = this.ranked.indexOf(player) + 1;
       if (this.phase === 'results') {
         view.rarest = this.rarest;
-        view.example = this.question.groups.at(-1)[0].text;
+        if (this.numeric) view.truth = this.question.value;
+        else view.example = this.question.groups.at(-1)[0].text;
         if (player) view.me.pick = player.pick;
       }
     }

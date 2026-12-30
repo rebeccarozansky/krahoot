@@ -1,5 +1,6 @@
 import * as carolina from './carolina.js';
 import * as fun from './fun.js';
+import { numbers } from './numbers.js';
 import { packs, tiers } from './public/rules.js';
 
 // Punctuation and a leading "the", "a" or "my" make no difference: "a balloon!" is "Balloon".
@@ -301,13 +302,15 @@ function shuffle(items) {
 }
 
 function draw(pool, count, used) {
-  if (pool.length < count) throw new Error('Not enough questions');
+  if (!pool.length) throw new Error('No questions');
   const fresh = pool.filter(q => !used.has(q));
   if (fresh.length < count) {
     // Play what is left, then start over with the others.
     for (const q of pool) used.delete(q);
     for (const q of fresh) used.add(q);
-    return [...fresh, ...draw(pool.filter(q => !used.has(q)), count - fresh.length, used)];
+    const others = pool.filter(q => !used.has(q));
+    // Only a pool smaller than one game has no others, and then a question comes back within the game.
+    return [...fresh, ...draw(others.length ? others : pool, count - fresh.length, used)];
   }
   const topics = Object.values(Object.groupBy(fresh, q => q.topic)).map(shuffle);
   const deck = [];
@@ -322,15 +325,23 @@ function draw(pool, count, used) {
 
 // `used` remembers what a room has already played, so a second game brings new questions until they run out.
 export function deal(count, pack = packs[0], used = new Set()) {
-  if (pack === 'All topics') return draw(questions, count, used);
-  if (pack !== 'Party mix') return draw(questions.filter(q => q.topic === pack), count, used);
-  // Of ten: six everyday ones, one or two about North Carolina, and the rest from the other topics.
-  const everyday = Math.ceil(count * 0.6);
-  const carolinas = Math.floor(count * 0.15 + Math.random());
+  const all = [...questions, ...numbers];
+  if (pack === 'All topics') return draw(all, count, used);
+  if (pack === 'Closest guess') return draw(numbers, count, used);
+  if (pack !== 'Party mix') return draw(all.filter(q => q.topic === pack), count, used);
+  // Of ten: three number questions, four everyday ones, one or two about North Carolina, and the rest from the other topics.
+  const guesses = Math.ceil(count * 0.3);
+  const rest = count - guesses;
+  const everyday = Math.floor(rest / 2) + 1;
+  const carolinas = Math.min(rest - everyday, Math.floor(rest * 0.15 + Math.random()));
   const main = ['Everyday', 'North Carolina'];
-  return shuffle([
+  const deck = shuffle([
     ...draw(questions.filter(q => q.topic === main[0]), everyday, used),
     ...draw(questions.filter(q => q.topic === main[1]), carolinas, used),
-    ...draw(questions.filter(q => !main.includes(q.topic)), count - everyday - carolinas, used),
+    ...draw(questions.filter(q => !main.includes(q.topic)), rest - everyday - carolinas, used),
   ]);
+  // Each number question goes into a gap of its own, so there are never two in a row.
+  const gaps = shuffle([...Array(rest + 1).keys()]).slice(0, guesses).sort((a, b) => b - a);
+  for (const [i, q] of draw(numbers, guesses, used).entries()) deck.splice(gaps[i], 0, q);
+  return deck;
 }

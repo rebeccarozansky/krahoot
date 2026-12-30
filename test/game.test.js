@@ -5,9 +5,17 @@ import { readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { WebSocket } from 'ws';
 import { Game } from '../game.js';
+import { numbers } from '../numbers.js';
 import { closest, deal, normalize, questions } from '../questions.js';
-import { lengths, packs } from '../public/rules.js';
+import { lengths, packs, parseNumber } from '../public/rules.js';
 import { createGameServer } from '../server.js';
+
+// For one test, these are all the number questions there are. With none, 'All topics' has only word questions.
+function useNumbers(t, ...list) {
+  const before = numbers.splice(0, numbers.length, ...list);
+  t.after(() => numbers.splice(0, numbers.length, ...before));
+}
+const trees = { topic: 'Everyday', prompt: 'How many trees?', value: 18000, unit: 'trees', source: 'https://example.com' };
 
 test('answers are validated before locking, score once, and stay private until reveal', () => {
   const game = new Game();
@@ -27,7 +35,8 @@ test('answers are validated before locking, score once, and stay private until r
   assert.throws(() => game.reveal(), /no open question/);
 });
 
-test('round and cumulative top fives diverge, break ties by time, and lead to a final podium', () => {
+test('round and cumulative top fives diverge, break ties by time, and lead to a final podium', t => {
+  useNumbers(t);
   const game = new Game();
   for (let i = 0; i < 7; i++) game.add(`Guest${i}`, 'Jelly');
   game.start(3, 25, 0, 'All topics');
@@ -118,6 +127,7 @@ test('punctuation and a leading "a" or "my" make no difference, unless they are 
   const game = new Game();
   const player = game.add('Sky', 'Crab');
   game.start(3, 15, 0);
+  game.question = questions[0];
   for (const text of ['', '?!', ' "," ', '.', '“”']) assert.throws(() => game.lock(player, text, 10), /Try another/);
   assert.deepEqual(game.refused, []);
 });
@@ -166,22 +176,163 @@ test('a round lasts as long as the menu says', () => {
 
 test('packs deal the right questions, and a room gets new ones until they run out', () => {
   const count = (deck, topic) => deck.filter(q => q.topic === topic).length;
+  const isNumber = q => numbers.includes(q);
   for (const pack of ['New Year', 'North Carolina']) assert.equal(count(deal(10, pack), pack), 10);
-  for (let i = 0; i < 50; i++) {
-    const deck = deal(10);
-    assert.ok(count(deck, 'Everyday') >= 6);
-    assert.ok([1, 2].includes(count(deck, 'North Carolina')));
+  assert.ok(deal(10, 'Closest guess').every(isNumber));
+  for (const pack of ['New Year', 'North Carolina', 'All topics']) {
+    assert.ok(Array.from({ length: 50 }, () => deal(10, pack)).flat().some(isNumber), pack);
+  }
+  for (let i = 0; i < 100; i++) {
+    for (const [length, guesses] of [[3, 1], [5, 2], [10, 3]]) {
+      const deck = deal(length);
+      assert.equal(deck.length, length);
+      assert.equal(deck.filter(isNumber).length, guesses);
+      assert.ok(!deck.some((q, at) => isNumber(q) && at && isNumber(deck[at - 1])), 'two in a row');
+      const words = deck.filter(q => !isNumber(q));
+      assert.ok(count(words, 'Everyday') > words.length / 2);
+      if (length === 10) assert.ok([1, 2].includes(count(words, 'North Carolina')));
+    }
   }
   for (const pack of packs) {
-    for (const length of lengths) assert.equal(new Set(deal(length, pack)).size, length);
+    // The number questions alone may be fewer than one game.
+    const most = pack === 'Closest guess' ? numbers.length : Infinity;
+    for (const length of lengths) assert.equal(new Set(deal(length, pack)).size, Math.min(length, most));
     const used = new Set();
-    for (let i = 0; i < 30; i++) assert.equal(new Set(deal(10, pack, used)).size, 10);
+    for (let i = 0; i < 30; i++) {
+      const deck = deal(10, pack, used);
+      assert.equal(deck.length, 10);
+      if (most >= 10) assert.equal(new Set(deck).size, 10);
+    }
   }
   // Nothing comes back before the whole group has been played.
-  const carolina = count(questions, 'North Carolina');
+  for (const [pack, total] of [['North Carolina', count([...questions, ...numbers], 'North Carolina')], ['Closest guess', numbers.length]]) {
+    const used = new Set();
+    const played = Array.from({ length: Math.ceil(total / 3) }, () => deal(3, pack, used)).flat();
+    assert.equal(new Set(played.slice(0, total)).size, total);
+  }
+});
+
+test('a pool smaller than one game repeats instead of failing', t => {
+  useNumbers(t, trees);
   const used = new Set();
-  const played = Array.from({ length: Math.ceil(carolina / 10) }, () => deal(10, 'North Carolina', used)).flat();
-  assert.equal(new Set(played.slice(0, carolina)).size, carolina);
+  for (let i = 0; i < 3; i++) assert.deepEqual(deal(10, 'Closest guess', used), Array(10).fill(trees));
+  assert.equal(deal(10, 'Party mix', used).filter(q => q === trees).length, 3);
+});
+
+test('every number question is complete', () => {
+  const topics = new Set(questions.map(q => q.topic));
+  for (const { topic, prompt, value, unit, source } of numbers) {
+    assert.ok(topics.has(topic), prompt);
+    assert.match(prompt, /^How .+\?$/);
+    assert.ok(Number.isFinite(value) && value > 0, prompt);
+    assert.equal(parseNumber(String(value)), value, prompt);
+    assert.ok(typeof unit === 'string' && unit.trim(), prompt);
+    assert.equal(new URL(source).protocol, 'https:', prompt);
+  }
+  const prompts = [...questions, ...numbers].map(q => q.prompt.toLowerCase());
+  assert.equal(new Set(prompts).size, prompts.length);
+});
+
+// A game with one player for each guess, in its first or last question. Undefined is no answer.
+function guessing(guesses, { double = false, question = trees } = {}) {
+  const game = new Game();
+  const players = guesses.map((_, i) => game.add(`Guest${i}`, 'Jelly'));
+  game.start(3, 15, 0);
+  if (double) game.index = 2;
+  game.question = question;
+  for (const [i, guess] of guesses.entries()) if (guess !== undefined) game.lock(players[i], guess, 100 + i);
+  return { game, players };
+}
+
+test('the closest guess wins, and everyone equally far off gets the same points', () => {
+  for (const double of [false, true]) {
+    // Over and under by 1000, the same guess twice, a zero, and no answer.
+    const { game, players } = guessing(['19,000', '17k', '18 thousand', '18000', '0', undefined, '1 million'], { double });
+    game.reveal();
+    const factor = double ? 2 : 1;
+    assert.deepEqual(players.map(p => p.score), [900, 900, 1000, 1000, 800, 0, 700].map(n => n * factor));
+    assert.deepEqual(players.map(p => p.pick?.place), [1, 1, 0, 0, 2, undefined, 3]);
+    const view = game.view(players[1]);
+    assert.deepEqual(view.me.pick, { text: '17,000', guess: 17000, off: 1000, place: 1, tier: 3, points: 900 * factor, elapsed: 101 });
+    assert.deepEqual([view.truth, view.unit, 'example' in view], [18000, 'trees', false]);
+    assert.deepEqual(view.rarest.map(r => [r.name, r.text, r.off, r.place, r.tier, r.others]), [
+      ['Guest2', '18,000', 0, 0, 4, 1], ['Guest0', '19,000', 1000, 1, 3, 0], ['Guest1', '17,000', 1000, 1, 3, 0],
+      ['Guest4', '0', 18000, 2, 3, 0], ['Guest6', '1 million', 982000, 3, 2, 0]]);
+    assert.equal(game.view(players[5]).me.pick, null);
+  }
+  const { game, players } = guessing(['0.1', '0.3'], { question: { ...trees, value: 0.2 } });
+  game.reveal();
+  assert.deepEqual(players.map(p => p.score), [1000, 1000]);
+});
+
+test('a number question takes only numbers, once and in time, and keeps its value to itself', () => {
+  const { game, players: [a, b, c] } = guessing([undefined, undefined, undefined]);
+  for (const text of ['', 'lots', '-5', '5 or 6', '1e5', '9999 trillion']) assert.throws(() => game.lock(a, text, 50), /just a number/, text);
+  assert.throws(() => game.lock(a, 5, 50), /shorter/);
+  assert.deepEqual(game.refused, []);
+  assert.throws(() => game.accept(a.id, 'lots'), /gone/);
+  game.lock(a, '2.5 million', 100);
+  assert.throws(() => game.lock(a, '3', 110), /one answer/);
+  assert.throws(() => game.lock(b, '3', game.endsAt), /Time is up/);
+  assert.equal(game.view(a).me.answer, '2.5 million');
+  assert.equal(game.view(b).unit, 'trees');
+  for (const view of [game.view(), game.view(a), game.view(b)]) {
+    assert.doesNotMatch(JSON.stringify(view), /18,?000|truth|source|example|"off"|"guess"/);
+  }
+  game.reveal();
+  assert.throws(() => game.lock(c, '18000', 200), /Time is up/);
+  assert.deepEqual([a, b, c].map(p => [p.score, p.time]), [[1000, 100], [0, 15000], [0, 15000]]);
+});
+
+test('points for a guess stay as they were, whatever happens during the results', () => {
+  const { game, players } = guessing(Array.from({ length: 100 }, (_, i) => String(18000 + i)));
+  game.reveal();
+  assert.deepEqual([0, 1, 8, 9, 10, 99].map(i => players[i].score), [1000, 900, 200, 100, 100, 100]);
+  assert.deepEqual([0, 1, 2, 3, 5, 6, 8, 9].map(i => players[i].pick.tier), [4, 3, 3, 2, 2, 1, 1, 0]);
+  const scores = players.map(p => p.score);
+  for (const player of players.slice(0, 10)) game.remove(player);
+  game.addPoints(players[99], 50);
+  game.add('Late', 'Crab');
+  assert.deepEqual(players.map(p => p.score), scores.with(99, 150));
+  // All of these got 100, and the closest still comes first.
+  assert.deepEqual(game.view().rarest.map(r => r.place), [10, 11, 12, 13, 14]);
+  assert.equal(game.view(players[99]).me.place, 1);
+});
+
+test('bots guess like people, and the value only goes out with the results', { timeout: 5000 }, async t => {
+  useNumbers(t, { ...trees, value: 18273645 }, { ...trees, prompt: 'How many quadrillions?', value: 1e15 });
+  process.env.ADMIN_KEY = 'secret';
+  t.after(() => { delete process.env.ADMIN_KEY; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { connect } = await serve(t);
+  const [admin, tv, phone] = await Promise.all([connect(), connect(), connect()]);
+  tv.send('tv');
+  await tv.read('idle');
+  admin.send('admin', { key: 'secret' });
+  admin.send('admin', { do: 'create' });
+  const { pin } = await admin.read('admin', s => s.pin);
+  phone.send('join', { pin, name: 'Blue', avatar: 'Krill' });
+  await admin.read('admin', s => s.size === 1);
+  for (let i = 0; i < 4; i++) admin.send('admin', { do: 'addBot' });
+  await admin.read('admin', s => s.size === 5);
+  admin.send('admin', { do: 'start', length: 10, seconds: 15, pack: 'Closest guess' });
+  for (let turn = 1; turn <= 10; turn++) {
+    const open = s => s.phase === 'question' && s.turn === turn;
+    const views = await Promise.all([admin.read('admin', open), tv.read('state', open), phone.read('state', open)]);
+    for (const view of views) assert.doesNotMatch(JSON.stringify(view), /18273645|1000000000000000|18\.27|truth/);
+    phone.send('answer', { turn, text: '0' });
+    await admin.read('admin', s => s.locked === 1);
+    t.mock.timers.tick(7000);
+    const { truth, rarest, me } = await phone.read('state', s => s.phase === 'results' && s.turn === turn);
+    assert.ok(truth === 18273645 || truth === 1e15);
+    assert.equal(me.pick.guess, 0);
+    for (const { guess } of rarest.filter(r => r.bot)) {
+      assert.ok(guess > truth / 4.3 && guess < truth * 4.3 && guess <= 1e15, String(guess));
+      assert.equal(guess, Number(guess.toPrecision(2)));
+    }
+    admin.send('admin', { do: 'next', turn });
+  }
+  await admin.read('admin', s => s.phase === 'podium');
 });
 
 async function serve(t) {
@@ -195,8 +346,8 @@ async function serve(t) {
     for (const client of clients) client.terminate();
     server.close();
   });
-  async function connect(host = url) {
-    const socket = new WebSocket(`ws://${host}/live`);
+  async function connect(host = url, options) {
+    const socket = new WebSocket(`ws://${host}/live`, options);
     clients.push(socket);
     const messages = on(socket, 'message');
     await once(socket, 'open');
@@ -217,6 +368,7 @@ async function serve(t) {
 }
 
 test('a host and a phone share a room, enforce roles and reconnect to live results', { timeout: 5000 }, async t => {
+  useNumbers(t);
   const { url, connect } = await serve(t);
   const [host, phone, tv] = await Promise.all([connect(), connect(), connect()]);
   tv.send('tv');
@@ -275,7 +427,8 @@ test('100 people fit, and the next is turned away', () => {
   assert.throws(() => game.add('Late', 'Jelly'), /full/);
 });
 
-test('people who left are out of the table, and everything counts the same people', () => {
+test('people who left are out of the table, and everything counts the same people', t => {
+  useNumbers(t);
   const game = new Game();
   const all = Array.from({ length: 100 }, (_, i) => game.add(`Guest${i}`, 'Jelly'));
   game.start(3, 15, 0, 'All topics');
@@ -319,7 +472,7 @@ test('a new room goes on with new questions, and solo games leave them alone', {
     await host.read('left');
     return prompts;
   };
-  const total = questions.filter(q => q.topic === 'North Carolina').length;
+  const total = [...questions, ...numbers].filter(q => q.topic === 'North Carolina').length;
   const first = await play(false);
   await play(true);
   assert.equal(new Set([...first, ...await play(false)]).size, Math.min(20, total));
@@ -534,6 +687,7 @@ test('the admin needs the key', { timeout: 5000 }, async t => {
 });
 
 test('the admin runs a game that also moves on by itself', { timeout: 5000 }, async t => {
+  useNumbers(t);
   process.env.ADMIN_KEY = 'secret';
   t.after(() => { delete process.env.ADMIN_KEY; });
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -622,6 +776,7 @@ test('the admin runs a game that also moves on by itself', { timeout: 5000 }, as
 });
 
 test('the admin can remove a guest host from the players without ending their game', { timeout: 5000 }, async t => {
+  useNumbers(t);
   process.env.ADMIN_KEY = 'secret';
   t.after(() => { delete process.env.ADMIN_KEY; });
   const { connect } = await serve(t);
@@ -661,7 +816,7 @@ async function serveOutside(t) {
     const [hostname, port] = target.split(':');
     request({ hostname, port, path }, res => resolve(res.resume().statusCode)).on('error', reject).end();
   });
-  return { url, connect, outsider: () => connect(outsideUrl), host, pin, token, status };
+  return { url, connect, outsider: options => connect(outsideUrl, options), host, pin, token, status };
 }
 
 test('without a public address there is no way in from outside', async t => {
@@ -696,6 +851,7 @@ test('outside, only the game page can be loaded', { timeout: 5000 }, async t => 
 });
 
 test('outside, people can play but not run anything', { timeout: 5000 }, async t => {
+  useNumbers(t);
   const { connect, outsider, host, pin, token } = await serveOutside(t);
   assert.equal((await host.read('state')).link, `https://party.example/?pin=${pin}`);
   const guest = await outsider();
@@ -787,6 +943,34 @@ test('outside, guessing is cut off', { timeout: 10000 }, async t => {
   near.send('join', { pin, name: 'Near', avatar: 'Crab' });
   await near.read('session');
   await host.read('state', s => s.size === 1);
+});
+
+test('outside, one person guessing does not block the rest', { timeout: 10000 }, async t => {
+  const { outsider, status, pin } = await serveOutside(t);
+  const from = address => ({ headers: { 'X-Forwarded-For': address } });
+  const wrong = String(100000 + (Number(pin) + 1) % 900000);
+  const guess = async (address, times) => {
+    for (let tries = 0; tries < times; tries += 6) {
+      const guesser = await outsider(from(address));
+      for (let i = 0; i < 6; i++) {
+        guesser.send('lookup', { pin: wrong });
+        await assert.rejects(guesser.read('found'));
+      }
+      guesser.socket.close();
+    }
+  };
+  const lookup = async address => {
+    const guest = await outsider(from(address));
+    guest.send('lookup', { pin });
+    return guest.read('found');
+  };
+  await guess('2001:db8:1:2::5', 60);
+  // The same home with another address is still the same home.
+  await assert.rejects(lookup('2001:db8:1:2::6'), /Too many/);
+  await lookup('203.0.113.7');
+  for (let i = 0; i < 9; i++) await guess(`198.51.100.${i}`, 60);
+  await assert.rejects(lookup('203.0.113.7'), /Too many/);
+  assert.equal(await status(`/qr/${pin}`), 200);
 });
 
 test('outside, a flood of messages ends the connection', { timeout: 5000 }, async t => {

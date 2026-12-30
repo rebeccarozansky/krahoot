@@ -114,6 +114,12 @@ function showBanner(text) {
   do node.style.fontSize = `${size}px`; while (node.scrollHeight > node.clientHeight && (size -= 4) > 20);
 }
 
+// Under the field of a number question.
+function showReading() {
+  const node = $('#reading');
+  if (node) node.textContent = ui.reading($('#answer-form input').value, game.unit);
+}
+
 // Without the entrance or going back to the top.
 function redraw() {
   const typing = $('#answer-form input');
@@ -123,6 +129,7 @@ function redraw() {
   const field = typing && $('#answer-form input');
   if (!field) return;
   field.value = typing.value;
+  showReading();
   if (focused) field.focus({ preventScroll: true });
 }
 
@@ -279,6 +286,12 @@ document.addEventListener('input', event => {
   if (event.target.id === 'pin') event.target.value = event.target.value.replace(/\D/g, '').slice(0, 6);
   const error = event.target.form?.querySelector('.error');
   if (error) error.hidden = true;
+  showReading();
+});
+
+// Tapping thousand, million or billion leaves the phone's keyboard as it is.
+document.addEventListener('mousedown', event => {
+  if (event.target.closest('[data-action=magnitude]')) event.preventDefault();
 });
 
 document.addEventListener('change', event => {
@@ -344,6 +357,13 @@ document.addEventListener('click', async event => {
       notice('Connecting to the TV. This can take half a minute.');
       break;
     case 'reveal': case 'next': send(action, { turn: game.turn }); break;
+    case 'magnitude': {
+      const field = $('#answer-form input');
+      if (!/\d/.test(field.value)) return field.focus();
+      field.value = `${field.value.replace(/[a-z\s]+$/i, '')} ${button.textContent}`;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      break;
+    }
   }
 });
 

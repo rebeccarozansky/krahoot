@@ -135,12 +135,12 @@ class Tv {
   adminView() {
     const { room } = this;
     const {
-      phase = null, turn = 0, number = 0, rounds = 0, prompt = null, endsAt = null, locked = 0, size = 0,
+      phase = null, turn = 0, number = 0, rounds = 0, prompt = null, unit, endsAt = null, locked = 0, size = 0,
     } = room?.game.view() ?? {};
     const players = (room?.game.players ?? []).toSorted((a, b) => b.score - a.score || a.time - b.time);
     return {
       type: 'admin', adminRun: room?.adminRun ?? null, pin: room?.pin ?? null, link: room?.link ?? null,
-      phase, turn, number, rounds, prompt, endsAt, now: Date.now(), locked, size, solo: false, auto: room?.auto ?? null,
+      phase, turn, number, rounds, prompt, unit, endsAt, now: Date.now(), locked, size, solo: false, auto: room?.auto ?? null,
       players: players.map(({ id, name, avatar, bot, online, score, pick }) =>
         ({ id, name, avatar, bot, online, score, locked: !!pick })),
       tv: { connected: this.screens.size > 0, casting: this.casting, volume: this.volume, banner: this.banner },
@@ -207,6 +207,21 @@ class Tv {
       }
     }, delay);
   }
+}
+
+// 1.2 to 4 times too much or too little, in round numbers, as people guess.
+function botGuess(value) {
+  const factor = 1.2 * (4 / 1.2) ** Math.random();
+  const guess = Number((Math.random() < 0.5 ? value * factor : value / factor).toPrecision(2));
+  // Never more than parseNumber() takes.
+  return String(Math.min(1e15, Number.isInteger(value) ? Math.round(guess) : guess));
+}
+
+function botAnswer({ value, groups }) {
+  if (value !== undefined) return botGuess(value);
+  const roll = Math.random();
+  const options = groups[[0.33, 0.62, 0.84, 0.96, 1].findIndex(limit => roll < limit)];
+  return options[Math.floor(Math.random() * options.length)].text;
 }
 
 class Room {
@@ -378,14 +393,11 @@ class Room {
     const game = this.game;
     this.timers.push(setTimeout(() => this.finishRound(), game.endsAt - Date.now()));
     for (const player of game.players.filter(p => p.bot)) {
-      const roll = Math.random();
-      const tier = [0.33, 0.62, 0.84, 0.96, 1].findIndex(limit => roll < limit);
-      const options = game.question.groups[tier];
-      const pick = options[Math.floor(Math.random() * options.length)];
+      const text = botAnswer(game.question);
       this.timers.push(setTimeout(() => {
         const now = Date.now();
         if (now >= game.endsAt) return this.finishRound();
-        game.lock(player, pick.text, now);
+        game.lock(player, text, now);
         this.settle();
       }, 1300 + Math.random() * 5500));
     }
@@ -532,22 +544,31 @@ export function createGameServer() {
   const missedJoins = [];
   const missedCodes = [];
 
-  // For people outside: sixty wrong PINs a minute between all of them, so nobody can try them all.
-  function findFromOutside(pin, misses) {
+  // Where someone outside really is. Tailscale writes this header itself, over anything they send.
+  // A home has a whole /64 of IPv6 addresses, so those count as one.
+  function addressOf(req) {
+    const address = String(req.headers['x-forwarded-for'] ?? '');
+    return address.includes(':') ? address.split(':').slice(0, 4).join(':') : address;
+  }
+
+  // For people outside: sixty wrong PINs a minute from one address, so one person can't block joining for the rest,
+  // and six hundred between all of them, so nobody can try them all.
+  function findFromOutside(pin, misses, address) {
     const now = Date.now();
-    while (misses[0] <= now - 60000) misses.shift();
-    check(misses.length < 60, 'Too many wrong PINs. Try again in a minute.');
+    while (misses[0]?.at <= now - 60000) misses.shift();
+    const theirs = misses.filter(miss => miss.address === address).length;
+    check(theirs < 60 && misses.length < 600, 'Too many wrong PINs. Try again in a minute.');
     const room = rooms.get(pin);
     if (room && !room.solo) return room;
-    misses.push(now);
+    misses.push({ at: now, address });
     throw new RuleError('No game found. Check the PIN and try again.');
   }
 
-  function mayFetch(path) {
+  function mayFetch(path, address) {
     const pin = path.match(/^\/qr\/(\d{6})$/)?.[1];
     if (!pin) return outsideFiles.has(path);
     try {
-      return tv.outside && !!findFromOutside(pin, missedCodes);
+      return tv.outside && !!findFromOutside(pin, missedCodes, address);
     } catch {
       return false;
     }
@@ -556,7 +577,7 @@ export function createGameServer() {
   // `outside` is about which listener they came in through. Nothing they send can change it.
   function listener(outside) {
     const http = createServer((req, res) => {
-      if (outside && !mayFetch(req.url.split('?')[0])) return res.writeHead(404).end('Not found');
+      if (outside && !mayFetch(req.url.split('?')[0], addressOf(req))) return res.writeHead(404).end('Not found');
       serve(req, res, rooms).catch(error => {
         if (error.code === 'ENOENT') return res.writeHead(404).end('Not found');
         console.error(error);
@@ -594,7 +615,7 @@ export function createGameServer() {
 
   // The room someone wants to enter, and their seat if they had one. The same answer for a wrong PIN and a
   // wrong token, so resuming can't be used to look for PINs either.
-  function find(msg, outside) {
+  function find(msg, outside, address) {
     check(['lookup', 'join', 'resume'].includes(msg.type), 'Join the game first.');
     // Those who are already playing can always come back.
     if (outside && msg.type !== 'resume') check(tv.outside, 'Joining from outside is off. Connect to the Wi-Fi and scan the code again.');
@@ -604,7 +625,7 @@ export function createGameServer() {
       check(member && !(outside && member === room.host), 'This game has ended.');
       return { room, member };
     }
-    const room = outside ? findFromOutside(msg.pin, missedJoins) : rooms.get(msg.pin);
+    const room = outside ? findFromOutside(msg.pin, missedJoins, address) : rooms.get(msg.pin);
     check(room, 'No game found. Check the PIN and try again.');
     check(!room.solo, 'This game is not open for joining.');
     return { room };
@@ -650,7 +671,7 @@ export function createGameServer() {
           new Room(rooms, tv, socket, msg.solo === true, origin).publish();
           return;
         }
-        found = find(msg, outside);
+        found = find(msg, outside, addressOf(req));
         const { room, member } = found;
         if (msg.type === 'lookup') return send(socket, { type: 'found', pin: msg.pin });
         if (member) room.resume(socket, member);

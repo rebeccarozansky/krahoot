@@ -199,6 +199,7 @@ function renderRefused(asking) {
     fillSlot(slot, group);
   }
   $('#refused').hidden = !asking;
+  $('#refused').classList.toggle('none', !!state.unit);
   text($('#refused-count'), String(slots.filter(slot => !slot.row.inert).length));
 }
 

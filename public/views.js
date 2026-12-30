@@ -1,4 +1,4 @@
-import { avatars, durations, lengths, nameLimit, packs, tiers } from './rules.js';
+import { avatars, durations, formatNumber, lengths, nameLimit, packs, parseNumber, placePoints, tiers } from './rules.js';
 
 const paths = {
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.4 9a2.7 2.7 0 1 1 4.2 2.25Q12 12 12 13.7M12 17h.01"/>',
@@ -157,18 +157,49 @@ export function lobby(s, settings) {
   </section>`;
 }
 
-function rarityScale(double) {
-  return `<div class="scale" role="group" aria-label="Points per rarity">${tiers.map((tier, i) => `
+const scale = (label, steps) => `<div class="scale" role="group" aria-label="${label}">${steps.map(([name, points], i) => `
     <div class="tier t${i}">
-      <b>${tier.name}</b><strong>+${score(tier.points * (double ? 2 : 1))}</strong>${eyes(i)}
+      <b>${name}</b><strong>${points}</strong>${eyes(i)}
     </div>`).join('')}</div>`;
+
+const rarityScale = double => scale('Points per rarity', tiers.map(tier => [tier.name, `+${score(tier.points * (double ? 2 : 1))}`]));
+
+const suffixes = { one: 'st', two: 'nd', few: 'rd', other: 'th' };
+const ordinals = new Intl.PluralRules('en', { type: 'ordinal' });
+const ordinal = n => `${n}${suffixes[ordinals.select(n)]}`;
+
+// Number questions: the same steps, for places. The lowest one is everybody from fifth down.
+const placeScale = double => scale('Points per place', [
+  ['5th on', `${score(100 * (double ? 2 : 1))}+`],
+  ...[3, 2, 1, 0].map(place => [ordinal(place + 1), `+${score(placePoints(place) * (double ? 2 : 1))}`]),
+]);
+// The color of a place is the color of its step.
+const placeTier = place => Math.max(0, 4 - place);
+const distance = off => off ? `off by ${formatNumber(off)}` : 'Exactly right';
+
+// How a guess is understood while it is being typed, which also shows a zero too many.
+export function reading(text, unit) {
+  if (!text.trim()) return unit;
+  const value = parseNumber(text);
+  return value === undefined ? 'Type just a number, like 2.5 million' : `${formatNumber(value)} ${unit}`;
 }
 
 const doubled = s => s.double ? '<mark>Double points</mark> ' : '';
 
 function answerArea(s) {
   if (!s.me) return '<p class="muted waiting">Waiting for answers on player devices</p>';
-  if (s.me.answer) return `<p class="locked">${eyes(1)}${icon('check')} Locked in <b style="${fit(s.me.answer)}">${escapeText(s.me.answer)}</b></p>`;
+  if (s.me.answer) {
+    const answer = s.unit ? `${s.me.answer} ${s.unit}` : s.me.answer;
+    return `<p class="locked">${eyes(1)}${icon('check')} Locked in <b style="${fit(answer)}">${escapeText(answer)}</b></p>`;
+  }
+  if (s.unit) return `<form id="answer-form" class="guess">
+    <input name="answer" type="text" aria-label="Your guess, in ${escapeText(s.unit)}" aria-describedby="reading" placeholder="Your guess"
+      maxlength="80" enterkeyhint="send" autocomplete="off" autocorrect="off" spellcheck="false" required>
+    <p id="reading" role="status">${escapeText(s.unit)}</p>
+    <div class="magnitudes">${['thousand', 'million', 'billion'].map(word => button('magnitude', word, 'soft-button')).join('')}</div>
+    <button class="button primary">Lock in</button>
+    <p class="error" role="alert" hidden></p>
+  </form>`;
   return `<form id="answer-form">
     <input name="answer" type="text" aria-label="Your answer" placeholder="Type your answer" maxlength="80"
       enterkeyhint="send" autocomplete="off" autocorrect="off" spellcheck="false" required>
@@ -178,7 +209,7 @@ function answerArea(s) {
 }
 
 export function question(s) {
-  return `<section class="round q${s.number % 3}">
+  return `<section class="round q${s.number % 3}${s.unit ? ' numbers' : ''}">
     <div class="question-info">
       <b>Question ${s.number} of ${s.rounds}</b>
       <b><span id="answers">${s.locked}/${s.size}</span> answered</b>
@@ -187,10 +218,11 @@ export function question(s) {
     </div>
     <div class="question-card">
       <h1 style="${fit(s.prompt)}">${escapeText(s.prompt)}</h1>
-      <p class="hint">${doubled(s)}Say the same as someone else and you split the points.</p>
+      <p class="hint">${doubled(s)}${s.unit ? 'Closest guess gets the most points. Same guess, same points.'
+        : 'Say the same as someone else and you split the points.'}</p>
       <div id="answer-area">${answerArea(s)}</div>
     </div>
-    ${rarityScale(s.double)}
+    ${s.unit ? placeScale(s.double) : rarityScale(s.double)}
     <div class="question-footer">
       ${s.me ? `<div class="my-score">${avatar(s.me.avatar)} ${name(s.me)} <b>${score(s.me.score)} pts</b></div>` : ''}
       ${s.host ? button('reveal', 'End question', 'tool') : ''}
@@ -227,33 +259,37 @@ const scoreRow = (p, i, s) => `
   </li>`;
 
 const answerRow = (p, i, s) => `
-  <li class="row answer t${p.tier} ${p.id === s.me?.id || p.text === s.me?.pick?.text ? 'you' : ''}" style="--wait:${(s.rarest.length - 1 - i) * .35}s">
+  <li class="row answer t${s.unit ? placeTier(p.place) : p.tier} ${p.id === s.me?.id || (p.guess ?? p.text) === (s.me?.pick?.guess ?? s.me?.pick?.text) ? 'you' : ''}" style="--wait:${(s.rarest.length - 1 - i) * .35}s">
     <div class="row-details">
       <span>${avatar(p.avatar)}${name(p)}${p.others ? ` <span class="others">and ${p.others} ${p.others === 1 ? 'other' : 'others'}</span>` : ''}</span>
       <b style="${fit(p.text)}">${escapeText(p.text)}</b>
     </div>
-    <div class="gain">${tiers[p.tier].name}<strong>+${score(p.points)}${p.others ? ' <small>each</small>' : ''}</strong></div>
+    <div class="gain">${s.unit ? distance(p.off) : tiers[p.tier].name}<strong>+${score(p.points)}${p.others && !s.unit ? ' <small>each</small>' : ''}</strong></div>
   </li>`;
 
 // The first thing on a player's own phone: what they got.
 function resultNote(s) {
   const pick = s.me.pick;
-  return `<div class="result-note ${pick ? `t${pick.tier}` : ''} ${pick?.points ? '' : 'missed'}">
+  return `<div class="result-note ${pick ? `t${s.unit ? placeTier(pick.place) : pick.tier}` : ''} ${pick?.points ? '' : 'missed'}">
     ${eyes()}
     <strong style="--chars:${score(pick?.points ?? 0).length + 1}">+${score(pick?.points ?? 0)}</strong>
-    <p>${pick ? `Your answer: <b>${escapeText(pick.text)}</b> (${tiers[pick.tier].name})` : 'No answer'}</p>
-    <p>You are <b>#${s.me.place} of ${s.size}</b></p>
+    <p>${!pick ? s.unit ? 'No guess' : 'No answer'
+      : s.unit ? `Your guess: <b>${escapeText(pick.text)}</b><br><b>${pick.place ? `${ordinal(pick.place + 1)} closest` : 'Closest'}</b>, ${distance(pick.off).replace('E', 'e')}`
+      : `Your answer: <b>${escapeText(pick.text)}</b> (${tiers[pick.tier].name})`}</p>
+    <p>You are <b>#${s.me.place} of ${s.size}</b>${s.unit ? ' overall' : ''}</p>
   </div>`;
 }
 
 export function results(s) {
   const last = s.number === s.rounds;
-  return `<section class="results">
+  return `<section class="results${s.unit ? ' numbers' : ''}">
     ${s.me ? resultNote(s) : ''}
     <h1 class="page-title">Round ${s.number} results ${doubled(s)}</h1>
     <p class="subheading" style="${fit(s.prompt)}">${escapeText(s.prompt)}</p>
+    ${s.unit ? `<p class="truth" style="--chars:${Math.max(4, formatNumber(s.truth).length)}"><b>${formatNumber(s.truth)}</b> ${escapeText(s.unit)}</p>` : ''}
     <div class="boards">
-      ${board('main', 'Best answers', s.rarest.map((p, i) => answerRow(p, i, s)), 'No answers locked in this time.')}
+      ${board('main', s.unit ? 'Closest guesses' : 'Best answers', s.rarest.map((p, i) => answerRow(p, i, s)),
+        s.unit ? 'No guesses this time.' : 'No answers locked in this time.')}
       ${board('totals', 'Total scores', s.leaders.map((p, i) => scoreRow(p, i, s)))}
     </div>
     ${!s.example || s.me?.pick?.text === s.example ? '' : `<p class="example">Legendary answer: <b>${escapeText(s.example)}</b></p>`}
@@ -309,7 +345,8 @@ export function help() {
       <p><b>Type a rare answer.</b> Everyone gets the same prompt, like "Name something that beeps." The rarer your answer, the more it's worth. If it's not on the list, try another.</p>
       <p><b>Be the only one.</b> Say the same as someone else and you split the points.</p>
       ${rarityScale()}
-      <p><b>Finish strong.</b> The last question is worth double points. The highest total wins, and speed only breaks ties.</p>
+      <p><b>Or guess a number.</b> Some questions ask how many. The closest guess gets 1,000 points, the next closest 900, and so on. The same guess gets the same points, with no splitting.</p>
+      <p><b>Finish strong.</b> The last question is worth double points. The highest total wins, and speed only decides equal totals.</p>
     </div>
     ${button('close', 'Got it')}`;
 }
