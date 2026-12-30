@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { on, once } from 'node:events';
 import { WebSocket } from 'ws';
 import { Game } from '../game.js';
-import { questions } from '../questions.js';
+import { deal, questions } from '../questions.js';
+import { packs } from '../public/rules.js';
 import { createGameServer } from '../server.js';
 
 test('answers are validated before locking, score once, and stay private until reveal', () => {
@@ -51,6 +52,15 @@ test('round and cumulative top fives diverge, break ties by time, and lead to a 
   assert.equal(game.view(game.players[1]).me.score, 0);
 });
 
+test('a pack only deals its own topic, and a room gets new questions until they run out', () => {
+  const used = new Set();
+  const first = deal(10, packs[0], used);
+  const second = deal(10, packs[0], used);
+  assert.equal(new Set([...first, ...second]).size, 20);
+  assert.ok(deal(10, 'New Year').every(q => q.topic === 'New Year'));
+  for (let i = 0; i < 20; i++) assert.equal(new Set(deal(10, packs[0], used)).size, 10);
+});
+
 test('a host and a phone share a room, enforce roles and reconnect to live results', { timeout: 5000 }, async t => {
   const server = createGameServer().listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -79,36 +89,53 @@ test('a host and a phone share a room, enforce roles and reconnect to live resul
     };
   }
 
-  const [host, phone] = await Promise.all([connect(), connect()]);
+  const [host, phone, tv] = await Promise.all([connect(), connect(), connect()]);
+  tv.send('tv');
+  await tv.read('idle');
   host.send('create');
   const { pin } = await host.read('session');
   const qr = await fetch(`http://${url}/qr/${pin}`);
   assert.match(await qr.text(), /^<svg/);
+  assert.equal((await tv.read('state')).pin, pin);
+  const other = await connect();
+  other.send('create');
+  assert.equal((await other.read('state')).onTv, false);
   phone.send('join', { pin, name: 'Blue', avatar: 'Krill' });
   const { token } = await phone.read('session');
   const lobby = await host.read('state', s => s.size === 1);
   assert.equal(lobby.roster[0].name, 'Blue');
   phone.send('start', { length: 3, seconds: 15 });
   assert.match((await phone.read('error')).message, /host/);
+  assert.equal((await tv.read('state', s => s.size === 1)).pin, pin);
   host.send('start', { length: 3, seconds: 15 });
+  assert.equal((await tv.read('state', s => s.phase === 'question')).me, undefined);
   const q = await phone.read('state', s => s.phase === 'question');
   const text = questions.find(item => item.prompt === q.prompt).groups[3][0].text;
   phone.send('answer', { turn: q.turn, text });
   const board = await host.read('state', s => s.phase === 'results');
   assert.equal(board.leaders[0].score, 750);
   assert.equal(board.rarest[0].text, text);
-  phone.socket.close();
-  await once(phone.socket, 'close');
+  // The phone's Wi-Fi drops: the server still sees the old connection, and the new one takes over.
   const rejoined = await connect();
   rejoined.send('resume', { pin, token });
   assert.equal((await rejoined.read('state')).me.score, 750);
+  assert.equal((await once(phone.socket, 'close'))[0], 4000);
+  const late = await connect();
+  late.send('join', { pin, name: 'Late', avatar: 'Crab' });
+  assert.equal((await late.read('state')).me.place, 2);
   host.send('next', { turn: q.turn });
   const next = await rejoined.read('state', s => s.phase === 'question');
   assert.notEqual(next.prompt, q.prompt);
+  late.send('leave');
+  await late.read('left');
   host.send('reveal', { turn: next.turn });
   const empty = await rejoined.read('state', s => s.phase === 'results');
   assert.equal(empty.rarest.length, 0);
   assert.equal(empty.me.score, 750);
   host.send('leave');
   await rejoined.read('left');
+  // When the game on the TV ends, the next open one takes its place, then the start page.
+  await tv.read('state', s => s.pin !== pin);
+  other.send('leave');
+  await tv.read('idle');
 });

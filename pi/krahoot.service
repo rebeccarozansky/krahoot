@@ -1,0 +1,15 @@
+[Unit]
+Description=Krahoot party quiz, for anyone on the home Wi-Fi at port 4317
+
+[Service]
+WorkingDirectory=%h/krahoot
+Environment=CAST_PYTHON=%h/krahoot/.venv/bin/python
+EnvironmentFile=-%h/krahoot/tv.env
+ExecStart=%h/krahoot/.node/bin/node --max-old-space-size=300 server.js
+Restart=always
+RestartSec=3
+# Guests can reach this, so it doesn't get to use sudo.
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

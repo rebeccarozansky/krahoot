@@ -1,5 +1,6 @@
 import * as ui from './views.js';
 import { Soundtrack } from './music.js';
+import { packs } from './rules.js';
 
 const $ = selector => document.querySelector(selector);
 const stage = $('main');
@@ -7,12 +8,17 @@ const dialog = $('dialog');
 const music = new Soundtrack();
 const screens = { lobby: ui.lobby, question: ui.question, results: ui.results, podium: ui.podium };
 const sessionKey = 'krahoot-session';
-const invite = new URLSearchParams(location.search).get('pin');
-const settings = { length: 5, seconds: 30 };
-let game, socket, pendingPin = invite, joinPin, noticeTimer, deadline;
+const params = new URLSearchParams(location.search);
+const invite = params.get('pin');
+// The TV only watches: it has no buttons, and shows whichever game the server puts on it.
+const tv = params.has('tv');
+const settings = { length: 5, seconds: 30, pack: packs[0] };
+let game, idleLink, socket, pendingPin = invite, joinPin, noticeTimer, deadline, navigation, newYear, retry, hadTv = false;
 
+// Scanning the code again, or opening the page in a new tab, gives people their seat back.
 if (invite !== null) {
-  sessionStorage.removeItem(sessionKey);
+  const { pin } = JSON.parse(localStorage.getItem(sessionKey) ?? '{}');
+  if (pin !== invite) localStorage.removeItem(sessionKey);
   history.replaceState(null, '', location.pathname);
 }
 
@@ -42,7 +48,19 @@ function tools() {
   const full = !!document.fullscreenElement;
   iconButton('fullscreen', full ? 'Exit full screen' : 'Full screen', full ? 'contract' : 'fullscreen');
   $('[data-action="fullscreen"]').hidden = !document.fullscreenEnabled;
-  $('[data-action="sound"]').hidden = !window.AudioContext;
+  quieten();
+}
+
+function showNavigation(screen) {
+  const html = ui.navigation(screen, game?.host, game?.host && !game.solo);
+  // Replacing an unchanged button could swallow a tap on it.
+  if (html !== navigation) $('#nav').innerHTML = navigation = html;
+}
+
+// One place plays the music, so twenty phones don't play it out of step: the TV, or the host if there is no TV.
+function quieten() {
+  music.muted = !tv && (game ? hadTv || !(game.host || game.solo) : !!joinPin);
+  $('[data-action="sound"]').hidden = !window.AudioContext || music.quiet;
 }
 
 function show() {
@@ -50,8 +68,9 @@ function show() {
   $('#notice').hidden = true;
   const screen = game?.phase ?? (joinPin ? 'profile' : 'home');
   document.body.dataset.screen = screen;
-  $('#nav').innerHTML = ui.navigation(screen, game?.host);
-  stage.innerHTML = game ? screens[screen](game, settings) : joinPin ? ui.profile(joinPin) : ui.home();
+  showNavigation(screen);
+  stage.innerHTML = game ? screens[screen](game, settings) : tv ? ui.waitingTv(idleLink) : joinPin ? ui.profile(joinPin) : ui.home();
+  quieten();
   music.change(screen);
   window.scrollTo(0, 0);
   if (matchMedia('(pointer:fine)').matches) {
@@ -68,10 +87,26 @@ function updateClock() {
   timer.classList.toggle('hurry', left <= 5000);
 }
 
+// On the TV: time left while no game is on, then the whole screen for the last minute, game or not.
+function updateNewYear() {
+  if (!newYear) return;
+  const left = newYear.at - performance.now();
+  const node = $('#new-year');
+  const full = left <= 60000 && left > -90000;
+  node.hidden = !full && (game || left < 0 || left > 86400000);
+  if (node.hidden) return;
+  if (left > 0) node.textContent = full ? Math.ceil(left / 1000) : ui.timeLeft(left, newYear.year);
+  else if (!node.querySelector('h1')) node.innerHTML = ui.happyNewYear(newYear.year);
+  node.classList.toggle('full', full);
+}
+
 function update(next) {
-  const same = game?.phase === next.phase && game.turn === next.turn;
+  const same = game?.pin === next.pin && game.phase === next.phase && game.turn === next.turn;
   const wasPlaying = !!game?.me;
   game = next;
+  hadTv ||= !!game.onTv;
+  quieten();
+  showNavigation(game.phase);
   if (!same || wasPlaying !== !!game.me) {
     show();
   } else if (game.phase === 'lobby') {
@@ -90,15 +125,22 @@ function update(next) {
 }
 
 function goHome() {
-  sessionStorage.removeItem(sessionKey);
+  localStorage.removeItem(sessionKey);
   joinPin = null;
   game = null;
+  hadTv = false;
   connectionStatus('');
   show();
 }
 
 function reportError({ action, message }) {
-  if (action === 'resume') goHome();
+  if (action === 'resume') {
+    const wasPlaying = !!game;
+    goHome();
+    if (pendingPin !== null) lookUpInvite();
+    // A game left over from another day is nothing to report.
+    if (!wasPlaying) return;
+  }
   const form = action === 'answer' ? $('#answer-form') : action === 'lookup' ? $('#pin-form') : ['join', 'playToo'].includes(action) ? $('#profile-form') : null;
   if (form) {
     const error = form.querySelector('.error');
@@ -123,27 +165,33 @@ function connectionStatus(text) {
   $('#connection').textContent = text;
 }
 
+function lookUpInvite() {
+  send('lookup', { pin: pendingPin });
+  pendingPin = null;
+}
+
 function connect() {
+  clearTimeout(retry);
   const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
   socket = new WebSocket(`${protocol}://${location.host}/live`);
   socket.onopen = () => {
-    const saved = sessionStorage.getItem(sessionKey);
-    if (saved) send('resume', JSON.parse(saved));
-    else if (pendingPin !== null) {
-      send('lookup', { pin: pendingPin });
-      pendingPin = null;
-    }
+    const saved = localStorage.getItem(sessionKey);
+    if (tv) send('tv');
+    else if (saved) send('resume', JSON.parse(saved));
+    else if (pendingPin !== null) lookUpInvite();
     connectionStatus('');
   };
-  socket.onclose = () => {
+  socket.onclose = event => {
+    if (event.code === 4000) return connectionStatus('This game is open in another tab. Reload to play here.');
     connectionStatus('Reconnecting to the game...');
-    setTimeout(connect, 1200);
+    retry = setTimeout(connect, 1200);
   };
   socket.onmessage = event => {
     const msg = JSON.parse(event.data);
+    if (msg.newYear) newYear = { year: msg.newYear.year, at: performance.now() + msg.newYear.at - msg.now };
     switch (msg.type) {
       case 'session':
-        sessionStorage.setItem(sessionKey, JSON.stringify({ pin: msg.pin, token: msg.token }));
+        localStorage.setItem(sessionKey, JSON.stringify({ pin: msg.pin, token: msg.token }));
         break;
       case 'found':
         joinPin = msg.pin;
@@ -151,6 +199,10 @@ function connect() {
         break;
       case 'state':
         update(msg);
+        break;
+      case 'idle':
+        idleLink = msg.link;
+        goHome();
         break;
       case 'error':
         reportError(msg);
@@ -185,7 +237,9 @@ document.addEventListener('input', event => {
 });
 
 document.addEventListener('change', event => {
-  if (event.target.form?.id === 'settings') settings[event.target.name] = Number(event.target.value);
+  if (event.target.form?.id !== 'settings') return;
+  const { name, value } = event.target;
+  settings[name] = name === 'pack' ? value : Number(value);
 });
 
 document.addEventListener('submit', event => {
@@ -239,6 +293,10 @@ document.addEventListener('click', async event => {
       else modal(ui.leavePrompt(game.host));
       break;
     case 'leave': case 'addBot': case 'watch': case 'again': send(action); break;
+    case 'showOnTv':
+      send(action);
+      notice('Connecting to the TV. This can take half a minute.');
+      break;
     case 'reveal': case 'next': send(action, { turn: game.turn }); break;
   }
 });
@@ -249,7 +307,28 @@ document.addEventListener('pointerdown', event => {
 });
 document.addEventListener('keydown', () => music.unlock());
 document.addEventListener('fullscreenchange', tools);
-setInterval(updateClock, 120);
+// A phone that wakes up can hold a dead connection that still looks open, so make a new one.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !game || tv || socket.readyState === WebSocket.CONNECTING) return;
+  socket.onclose = socket.onmessage = null;
+  socket.close();
+  connect();
+});
+setInterval(() => {
+  updateClock();
+  updateNewYear();
+}, 120);
 tools();
+if (tv) {
+  document.body.classList.add('tv');
+  // Laid out for 1280x720, which is what most TVs report. Scale it for the ones that don't.
+  const fit = () => { document.documentElement.style.zoom = innerHeight / 720; };
+  fit();
+  document.documentElement.style.scrollbarGutter = 'auto';
+  addEventListener('resize', fit);
+  // Chromecasts let a page play sound without a tap. A TV's own browser may need one press of OK.
+  music.enabled = true;
+  music.unlock();
+}
 show();
 connect();

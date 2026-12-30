@@ -15,9 +15,18 @@ const frequency = note => 440 * 2 ** ((note - 69) / 12);
 export class Soundtrack {
   enabled = localStorage.getItem('krahoot-audio') !== 'off';
   scene = 'home';
+  quiet = false;
+
+  // Silent while another screen has the music. The person's own on/off choice is kept.
+  set muted(quiet) {
+    if (quiet === this.quiet) return;
+    this.quiet = quiet;
+    if (quiet) this.stop();
+    else if (this.ctx) this.unlock();
+  }
 
   unlock() {
-    if (!this.enabled || !window.AudioContext) return;
+    if (!this.enabled || this.quiet || !window.AudioContext) return;
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain();
@@ -28,20 +37,22 @@ export class Soundtrack {
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
-    if (!this.loop) this.play();
+    if (this.loop) return;
+    this.master.gain.setTargetAtTime(.38, this.ctx.currentTime, .015);
+    this.play();
+  }
+
+  stop() {
+    clearInterval(this.loop);
+    this.loop = null;
+    if (this.master) this.master.gain.setTargetAtTime(0, this.ctx.currentTime, .015);
   }
 
   toggle() {
     this.enabled = !this.enabled;
     localStorage.setItem('krahoot-audio', this.enabled ? 'on' : 'off');
-    if (this.enabled) {
-      this.unlock();
-      this.master.gain.setTargetAtTime(.38, this.ctx.currentTime, .015);
-    } else {
-      clearInterval(this.loop);
-      this.loop = null;
-      if (this.master) this.master.gain.setTargetAtTime(0, this.ctx.currentTime, .015);
-    }
+    if (this.enabled) this.unlock();
+    else this.stop();
   }
 
   change(scene) {

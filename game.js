@@ -1,5 +1,5 @@
 import { deal, normalize } from './questions.js';
-import { avatars, durations, lengths, nameLimit } from './public/rules.js';
+import { avatars, durations, lengths, nameLimit, packs } from './public/rules.js';
 
 export class RuleError extends Error {}
 
@@ -16,9 +16,10 @@ export class Game {
   players = [];
   nextId = 1;
   turn = 0;
+  used = new Set();
 
   add(name, avatar, bot = false) {
-    check(this.phase === 'lobby', 'This game has already started.');
+    check(this.phase !== 'podium', 'This game is over. Wait for the next one.');
     check(this.players.length < 100, 'The lobby is full.');
     check(typeof name === 'string' && avatars.includes(avatar), 'Choose a name and an avatar.');
     name = name.trim().replace(/\s+/g, ' ');
@@ -26,20 +27,23 @@ export class Game {
     check(!this.players.some(p => p.name.toLowerCase() === name.toLowerCase()), 'That name is taken. Choose another.');
     const player = { id: this.nextId++, name, avatar, bot, online: true, ...freshScore() };
     this.players.push(player);
+    // Someone who arrives during the results starts at the bottom of the table.
+    if (this.phase === 'results') this.ranked.push(player);
     return player;
   }
 
   addBot() {
+    check(this.phase === 'lobby', 'This game has already started.');
     const index = bots.findIndex(name => !this.players.some(p => p.name.toLowerCase() === name.toLowerCase()));
     check(index !== -1, 'All the bots are playing.');
     return this.add(bots[index], avatars[(index + 1) % avatars.length], true);
   }
 
-  start(length, seconds, now) {
+  start(length, seconds, now, pack = packs[0]) {
     check(this.phase === 'lobby', 'This game has already started.');
-    check(lengths.includes(length) && durations.includes(seconds), 'Select a game length and time.');
+    check(lengths.includes(length) && durations.includes(seconds) && packs.includes(pack), 'Select questions, a game length and a time.');
     check(this.players.some(p => p.online), 'Add at least one player to start.');
-    this.deck = deal(length);
+    this.deck = deal(length, pack, this.used);
     this.seconds = seconds;
     this.index = -1;
     this.next(now);
@@ -88,7 +92,8 @@ export class Game {
   replay() {
     check(this.phase === 'podium', 'Finish the game first.');
     this.phase = 'lobby';
-    this.players = this.players.filter(p => p.online);
+    // A phone that is asleep keeps its seat. Only people who pressed Leave are gone.
+    this.players = this.players.filter(p => !p.left);
     for (const player of this.players) Object.assign(player, freshScore());
   }
 

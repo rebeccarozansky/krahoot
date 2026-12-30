@@ -1,4 +1,4 @@
-import { avatars, durations, lengths, nameLimit, tiers } from './rules.js';
+import { avatars, durations, lengths, nameLimit, packs, tiers } from './rules.js';
 
 const paths = {
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.4 9a2.7 2.7 0 1 1 4.2 2.25Q12 12 12 13.7M12 17h.01"/>',
@@ -10,6 +10,7 @@ const paths = {
   close: '<path d="M5 5l14 14M19 5 5 19"/>',
   plus: '<path d="M5 12h14M12 5v14"/>',
   check: '<path d="m4 12 5.5 5.5L20 6.5" stroke-width="3.2"/>',
+  tv: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8"/>',
   copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5q0-2-2-2H5Q3 3 3 5v9q0 2 2 2"/>',
   bot: '<rect x="3" y="7" width="18" height="13" rx="4"/><path d="M12 7V3M10 3h4M8.5 12v2m7-2v2M1 12v3m22-3v3"/>',
 };
@@ -34,11 +35,22 @@ function name(player) {
     ? `<span title="Bot" class="bot-icon" role="img" aria-label="Bot">${icon('bot', 16)}</span>` : ''}`;
 }
 
-export function navigation(screen, host) {
+export function navigation(screen, host, canCast) {
   if (screen === 'home') return button('help', `${icon('help')} How to play`, 'tool');
   if (screen === 'profile') return button('back', `${icon('back')} Back`, 'tool');
   const label = host && screen !== 'podium' ? 'End game' : 'Leave';
-  return button('exit', `${icon('close', 18)} ${label}`, 'tool');
+  return button('exit', `${icon('close', 18)} ${label}`, 'tool')
+    + (canCast ? button('showOnTv', `${icon('tv', 20)} <span>Show on TV</span>`, 'tool show-on-tv') : '');
+}
+
+export function waitingTv(link) {
+  return `<section class="hero">
+    <div class="intro"><h1><img src="/logo.svg" alt="Krahoot"></h1></div>
+    ${link ? `<div class="panel tv-start">
+      <img src="/qr/home" alt="" class="qr">
+      <p>To start a game, open<br><strong>${escapeText(new URL(link).host)}</strong></p>
+    </div>` : ''}
+  </section>`;
 }
 
 export function home() {
@@ -79,7 +91,7 @@ export function profile(pin, host = false) {
   </form>`;
 }
 
-const options = (values, selected, unit) => values.map(value =>
+const options = (values, selected, unit = '') => values.map(value =>
   `<option value="${value}" ${selected === value ? 'selected' : ''}>${value} ${unit}</option>`).join('');
 
 export function roster(s) {
@@ -91,7 +103,7 @@ export function roster(s) {
 
 export function lobby(s, settings) {
   return `<section class="lobby">
-    <h1 class="page-title">${s.solo ? 'Solo game' : s.host ? 'Game lobby' : "You're in!"}</h1>
+    <h1 class="page-title">${s.solo ? 'Solo game' : s.host || s.tv ? 'Game lobby' : "You're in!"}</h1>
     ${s.link ? `<div class="panel invitation">
       <div class="pin-details">
         <p>Join at <strong>${escapeText(new URL(s.link).host)}</strong></p>
@@ -110,6 +122,7 @@ export function lobby(s, settings) {
       </div>
       <div class="roster" aria-live="polite">${roster(s)}</div>
       ${s.host ? `<form id="settings" class="settings">
+        <select name="pack" aria-label="Questions about">${options(packs, settings.pack)}</select>
         <select name="length" aria-label="Number of questions">${options(lengths, settings.length, 'questions')}</select>
         <select name="seconds" aria-label="Seconds per question">${options(durations, settings.seconds, 'seconds')}</select>
         <button class="button primary" ${s.roster.some(p => p.online) ? '' : 'disabled'}>Start game</button>
@@ -152,6 +165,7 @@ export function question(s) {
       ${s.me ? `<div class="my-score">${avatar(s.me.avatar)} ${name(s.me)} <b>${score(s.me.score)} pts</b></div>` : ''}
       ${s.host ? button('reveal', 'End question', 'tool') : ''}
     </div>
+    ${s.tv ? `<p class="late">Just arrived? Join at <b>${escapeText(new URL(s.link).host)}</b> with PIN <b>${formatPin(s.pin)}</b></p>` : ''}
   </section>`;
 }
 
@@ -187,6 +201,7 @@ export function results(s) {
     </div>
     <div class="result-note">
       ${s.me ? `<span>Your answer: <b>${pick ? `${escapeText(pick.text)}, ${tiers[pick.tier].name} +${score(pick.points)}` : 'No answer +0'}</b></span>` : ''}
+      ${s.me ? `<span>You are <b>#${s.me.place} of ${s.size}</b></span>` : ''}
       ${pick?.text === s.example ? '' : `<span>Legendary answer: <b>${escapeText(s.example)}</b></span>`}
     </div>
     ${s.host ? button('next', `${last ? 'Show podium' : 'Next question'}`, 'button primary proceed')
@@ -203,10 +218,24 @@ function podiumStep(player, place) {
   </li>`;
 }
 
+function confetti() {
+  const pieces = Array.from({ length: 48 }, (_, i) => `<i style="left:${(19 * i) % 100}%;--delay:${i % 13 * .22}s;--color:var(--confetti-${i % 4})"></i>`).join('');
+  return `<div class="confetti" aria-hidden="true">${pieces}</div>`;
+}
+
+export function timeLeft(ms, year) {
+  const s = Math.ceil(ms / 1000);
+  const two = n => String(n).padStart(2, '0');
+  return `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)} until ${year}`;
+}
+
+export function happyNewYear(year) {
+  return `${confetti()}<h1>Happy New Year!</h1><b>${year}</b>`;
+}
+
 export function podium(s) {
   const [first, second, third, ...others] = s.leaders;
-  const confetti = Array.from({ length: 48 }, (_, i) => `<i style="left:${(19 * i) % 100}%;--delay:${i % 13 * .22}s;--color:var(--confetti-${i % 4})"></i>`).join('');
-  return `<div class="confetti" aria-hidden="true">${confetti}</div>
+  return `${confetti()}
     <section class="podium">
       <h1 class="page-title">Final podium</h1>
       <ol class="steps">${podiumStep(second, 2)}${podiumStep(first, 1)}${podiumStep(third, 3)}</ol>
