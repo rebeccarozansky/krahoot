@@ -182,7 +182,7 @@ function board(title, players, me, rare = false) {
     ${players.length ? `<ol>${players.map((p, i) => `
       <li class="row ${p.id === me?.id ? 'you' : ''}">
         <span class="rank">${i + 1}</span>${avatar(p.avatar)}
-        <div class="row-details"><span>${name(p)}</span>${rare ? `<b>${escapeText(p.text)}</b>` : ''}</div>
+        <div class="row-details"><span>${name(p)}</span>${rare ? `<b ${p.text.length > 18 ? 'class="long"' : ''}>${escapeText(p.text)}</b>` : ''}</div>
         ${rare ? `<div class="gain tier t${p.tier}">${tiers[p.tier].name}<strong>+${score(p.points)}</strong></div>`
           : `<b class="points">${score(p.score)} <small>pts</small></b>`}
       </li>`).join('')}</ol>` : '<p class="muted no-answers">No answers locked in this time.</p>'}

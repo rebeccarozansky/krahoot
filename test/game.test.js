@@ -139,3 +139,9 @@ test('a host and a phone share a room, enforce roles and reconnect to live resul
   other.send('leave');
   await tv.read('idle');
 });
+
+test('100 people fit, and the next is turned away', () => {
+  const game = new Game();
+  for (let i = 0; i < 100; i++) game.add(`Guest${i}`, 'Jelly');
+  assert.throws(() => game.add('Late', 'Jelly'), /full/);
+});

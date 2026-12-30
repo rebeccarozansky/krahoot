@@ -353,7 +353,9 @@ legend { width: 100%; padding: 0; font-weight: 650; margin-bottom: 12px; }
 .rank { min-width: 18px; font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .row-details { flex: 1; min-width: 0; }
 .row-details > span { display: flex; gap: 6px; align-items: center; font-weight: 650; }
-.row-details > b { display: block; font-size: 15px; font-weight: 500; margin-top: 3px; line-height: 1.15; color: var(--muted); overflow-wrap: anywhere; }
+.row-details > span:has(+ b) { font-size: 15px; font-weight: 500; color: var(--muted); }
+.row-details > b { display: block; font-size: 20px; font-weight: 800; margin-top: 2px; line-height: 1.1; color: var(--accent); overflow-wrap: anywhere; }
+.row-details > .long { font-stretch: 62%; }
 .points { font-size: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .points small { font-size: 15px; font-weight: 500; }
 .gain { flex-shrink: 0; padding: 5px 10px; width: 104px; font-size: 15px; line-height: 1.2; border-radius: 4px; }
@@ -521,14 +523,22 @@ dialog .button { width: 100%; }
 .tv .pin-details { font-size: 20px; }
 .tv .roster { padding-bottom: 0; }
 .tv .player-chip { font-size: 20px; }
+/* Up to 100 names have to fit without scrolling, so the pictures go first. */
+.tv .roster:has(> :nth-child(17)) { gap: 6px; padding-top: 12px; }
+.tv .roster:has(> :nth-child(17)) .avatar { display: none; }
+.tv .roster:has(> :nth-child(17)) .player-chip { padding: 5px 10px; font-size: 17px; }
+.tv .roster:has(> :nth-child(51)) { gap: 4px; }
+.tv .roster:has(> :nth-child(51)) .player-chip { padding: 3px 6px; font-size: 15px; font-stretch: 80%; }
 /* The compact sizes that short screens get, at every TV resolution. */
 .tv .page-title { font-size: 36px; }
-.tv .boards { margin-top: 16px; }
+.tv .boards { margin-top: 16px; grid-template-columns: 1fr 1.35fr; }
 .tv .board { padding-top: 16px; }
 .tv .board h2 { padding-bottom: 10px; }
 .tv .question-card { padding-block: 34px; }
 .tv .row { min-height: 56px; padding-block: 4px; font-size: 20px; }
-.tv .row-details > b, .tv .gain, .tv .points small { font-size: 17px; }
+.tv .gain, .tv .points small { font-size: 17px; }
+.tv .row-details > b { font-size: 24px; }
+.tv .row-details > .long { font-size: 22px; }
 .tv .gain { width: 120px; }
 .tv .question-info { font-size: 22px; }
 .tv .scale { font-size: 20px; }
