@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#dcecee">
+    <title>Krahoot - Rarer answers. Bigger scores.</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="preload" as="font" href="/archivo.woff2" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/main.js"></script>
+  </head>
+  <body data-screen="home">
+    <div class="chart" aria-hidden="true"></div>
+    <header>
+      <div id="nav"></div>
+      <img class="mark" src="/logo.svg" alt="Krahoot">
+      <div class="tools">
+        <button data-action="help" class="tool square mini-help" aria-label="How to play"></button>
+        <button data-action="sound" class="tool square"></button>
+        <button data-action="fullscreen" class="tool square"></button>
+      </div>
+    </header>
+    <main>
+      <noscript>Enable JavaScript to play Krahoot</noscript>
+    </main>
+    <p id="connection" role="status" hidden></p>
+    <p id="notice" role="alert" hidden></p>
+    <dialog aria-labelledby="dialog-title"></dialog>
+  </body>
+</html>
