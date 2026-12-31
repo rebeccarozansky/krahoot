@@ -339,9 +339,9 @@ export const trivia = [
   },
   {
     topic: 'Sports', level: 5, correct: 3,
-    prompt: 'How far is the pitcher\'s plate from home plate in Major League Baseball?',
-    options: ['58 feet, 6 inches', '62 feet, 6 inches', '66 feet, 6 inches', '60 feet, 6 inches'],
-    source: 'https://en.wikipedia.org/wiki/Baseball_field',
+    prompt: 'The longest tennis match ever was at Wimbledon in 2010, over three days. How long did they play?',
+    options: ['About 5 hours', 'About 7 hours', 'About 9 hours', 'About 11 hours'],
+    source: 'https://en.wikipedia.org/wiki/Isner%E2%80%93Mahut_match_at_the_2010_Wimbledon_Championships',
   },
   {
     topic: 'Music', level: 5, correct: 2,

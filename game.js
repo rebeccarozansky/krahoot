@@ -13,8 +13,8 @@ export const identity = ({ id, name, avatar, bot }) => ({ id, name, avatar, bot 
 const placeTiers = [4, 3, 3, 2, 2, 2, 1, 1, 1];
 // `right`, `team` and `alive` are for the games in modes.js.
 const freshScore = () => ({ score: 0, time: 0, right: 0, pick: null, refused: null, team: undefined, alive: undefined });
-// Without what can't be seen, or a name could be blank, look like somebody else's or turn the text around.
-const unseen = /[\p{Cc}\u115f\u1160\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\u3164\ufeff]/gu;
+// Without what can't be seen, or a name could be blank, look like somebody else's, turn the text around or fill the screen (\ufdfd is one very wide letter).
+const unseen = /[\p{Cc}\u115f\u1160\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\u3164\ufdfa-\ufdfd\ufeff]/gu;
 export const tidyName = name => typeof name === 'string' ? name.replace(/\s+/g, ' ').replace(unseen, '').trim().replace(/\s+/g, ' ') : '';
 
 // 1.2 to 4 times too much or too little, in round numbers, as people guess.
@@ -71,7 +71,7 @@ export class Game {
   checkProfile(name, avatar, bot) {
     check(typeof name === 'string' && (bot ? creatures : avatars).includes(avatar), 'Choose a name and an avatar.');
     name = tidyName(name);
-    check(name && name.length <= nameLimit, `Use a name between 1 and ${nameLimit} characters.`);
+    check(/[^\p{Default_Ignorable_Code_Point}\p{M}\s\u2800]/u.test(name) && name.length <= nameLimit, `Use a name between 1 and ${nameLimit} characters.`);
     check(!this.named(name), 'That name is taken. Choose another.');
     return name;
   }

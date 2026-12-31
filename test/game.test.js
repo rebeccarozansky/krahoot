@@ -149,6 +149,7 @@ test('obvious typos count, but never as a different answer', () => {
 
   const one = { text: 'Starling' }, two = { text: 'Startling' };
   const list = words => ({ answers: new Map(words.map(([word, answer]) => [word, answer])) });
+  assert.equal(find('tradition from anywhere', 'eat grapes'), 'Eating 12 grapes');
   assert.equal(closest(list([['starling', one]]), 'startling'), undefined);
   assert.equal(closest(list([['needles', one]]), 'needless'), undefined);
   assert.equal(closest(list([['1000000', one]]), '10000000'), undefined);
@@ -426,7 +427,7 @@ test('a host and a phone share a room, enforce roles and reconnect to live resul
 
 test('a name has to have something to see, and invisible characters do not make another one', () => {
   const game = new Game();
-  for (const name of ['\u200b', '\u0000', ' \u202e ', '\u3164']) assert.throws(() => game.add(name, 'crunchy-sit'), /name/);
+  for (const name of ['\u200b', '\u0000', ' \u202e ', '\u3164', '\u200d', '\u2800', '\ufdfd'.repeat(16)]) assert.throws(() => game.add(name, 'crunchy-sit'), /name/);
   assert.equal(game.add('\u202eAnn\tLee ', 'crunchy-sit').name, 'Ann Lee');
   assert.throws(() => game.add('Ann\u200b Lee', 'crunchy-sit'), /taken/);
   // A family is several people with joiners in between.
@@ -1203,5 +1204,5 @@ test('with 200 people outside, the oldest who is not playing makes room', { time
 
 test('a number can be typed the way people say it', () => {
   for (const [text, value] of [['about 250', 250], ['-34', 34], ['~ 2.5 million', 2500000], ['1,000', 1000]]) assert.equal(parseNumber(text), value, text);
-  for (const text of ['about', '-', '3 millon', '5-6']) assert.equal(parseNumber(text), undefined, text);
+  for (const text of ['about', '-', '3 millon', '5-6', '5,5', '2,5 billion']) assert.equal(parseNumber(text), undefined, text);
 });

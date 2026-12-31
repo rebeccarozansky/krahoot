@@ -43,9 +43,9 @@ export const placePoints = place => Math.max(100, 1000 - 100 * place);
 const scales = { hundred: 1e2, k: 1e3, thousand: 1e3, m: 1e6, mil: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9, t: 1e12, trillion: 1e12 };
 const largest = 1e15;
 
-// "2.5 million", "$40k" and "1,000,000" are numbers. Anything unclear is undefined, never a guess at what was meant.
+// "2.5 million", "$40k" and "1,000,000" are numbers, "5,5" isn't. Anything unclear is undefined, never a guess at what was meant.
 export function parseNumber(text) {
-  const plain = text.toLowerCase().replaceAll(',', '').replace(/(\d)\s+(?=\d{3}(?!\d))/g, '$1')
+  const plain = text.toLowerCase().replace(/,(?=\d{3}(?!\d)|\s*$)/g, '').replace(/(\d)\s+(?=\d{3}(?!\d))/g, '$1')
     // "about 250" and "~250" are 250. So is "-34": how many degrees below zero.
     .replace(/^\s*(about|around|maybe|like|almost|over|roughly)\s+/, '').replace(/^\s*[~\-–−]\s*(?=[\d.])/, '');
   const [, digits, words] = plain.match(/^\s*\$?\s*(\d+\.?\d*|\.\d+)\s*([a-z\s]*)%?\s*$/) ?? [];

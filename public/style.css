@@ -223,10 +223,10 @@ main > .profile:has(label:nth-child(5n + 3) :checked) { background: #6fd0ff; }
 main > .profile:has(label:nth-child(5n + 4) :checked) { background: #ff9ac6; }
 main > .profile:has(label:nth-child(5n) :checked) { background: #6df0cb; }
 /* The avatars scroll by themselves, so the name and the button stay in view. The last row fades: there is more. */
-main > .profile { display: flex; flex-direction: column; height: max(100svh, 480px); }
+main > .profile { display: flex; flex-direction: column; height: max(100vh, 480px); height: max(100svh, 480px); }
 main > .profile fieldset { flex: 1; min-height: 0; }
 .choices { overflow-y: auto; overscroll-behavior: contain; height: 100%; margin-inline: -8px; padding: 4px 8px 24px; text-align: left; mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
-dialog .choices { height: calc(92svh - 348px); min-height: 170px; max-height: 420px; }
+dialog .choices { height: calc(92vh - 348px); height: calc(92svh - 348px); min-height: 170px; max-height: 420px; }
 .choices h2 { margin-bottom: 8px; font-size: 24px; }
 .avatar-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 10px; }
 .avatar-options label { position: relative; cursor: pointer; }
@@ -254,7 +254,7 @@ dialog .choices { height: calc(92svh - 348px); min-height: 170px; max-height: 42
 .roster-actions { display: flex; gap: 8px; }
 .roster { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; padding: 14px 0; }
 /* With a full house, Start still has to be within reach. */
-body:not(.tv) .roster { max-height: 42svh; overflow-y: auto; scrollbar-width: thin; }
+body:not(.tv) .roster { max-height: 42vh; max-height: 42svh; overflow-y: auto; scrollbar-width: thin; }
 .player-chip {
   --size: 40px;
   display: flex;
@@ -358,7 +358,7 @@ mark { display: inline-block; padding: 3px 8px 2px; background: var(--ink); colo
 .instructions .eyes { display: none; }
 .round .scale { order: 1; margin: 16px calc(var(--side) * -1) -28px; }
 body:not(.tv) .numbers .scale { --step: 8px; }
-.question-footer { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+.question-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
 .question-footer .tool { margin-left: auto; flex-shrink: 0; }
 .my-score { display: flex; align-items: center; gap: 10px; min-width: 0; --size: 40px; }
 .my-score b { white-space: nowrap; }
@@ -391,8 +391,8 @@ body:not(.tv) .numbers .scale { --step: 8px; }
 .answer .avatar { background: none; padding: 0; }
 /* Beside the picture, never under it. */
 body:not(.tv) .answer .player-name { max-width: calc(100% - 28px); }
-.answer b { display: block; margin-top: 4px; font-size: min(calc(var(--fit) * 180px), calc(var(--word) * (185vw - 370px)), 52px); }
-.answer:first-child b { font-size: min(calc(var(--fit) * 230px), calc(var(--word) * (185vw - 400px)), 76px); }
+.answer b { display: block; margin-top: 4px; font-size: max(16px, min(calc(var(--fit) * 180px), calc(var(--word) * (185vw - 370px)), 52px)); }
+.answer:first-child b { font-size: max(16px, min(calc(var(--fit) * 230px), calc(var(--word) * (185vw - 400px)), 76px)); }
 .answer.you { outline: 5px solid var(--yellow); outline-offset: -1px; }
 .gain { flex-shrink: 0; text-align: right; font-size: 15px; line-height: 1.2; }
 .gain strong { display: block; margin-top: 3px; font-size: 26px; white-space: nowrap; }
@@ -447,7 +447,7 @@ body:not(.tv) .stand { height: auto; min-height: var(--height); padding-inline: 
 @keyframes fall { to { transform: translate(-60px, 1200px) rotate(700deg) rotateY(450deg); } }
 
 /* Dialogs and status */
-dialog { width: min(94vw, 580px); max-height: 92svh; padding: 28px 24px 20px; border: none; border-radius: 24px; background: var(--yellow); color: var(--ink); scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
+dialog { width: min(94vw, 580px); max-height: 92vh; max-height: 92svh; padding: 28px 24px 20px; border: none; border-radius: 24px; background: var(--yellow); color: var(--ink); scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
 dialog::backdrop { background: #17091fcc; }
 dialog h2, dialog .profile h1 { font-size: 44px; margin-bottom: 16px; padding-right: 44px; }
 dialog .button { width: 100%; }
@@ -695,7 +695,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .modes :checked + span b { color: var(--yellow); }
 .modes :focus-visible + span { outline: 4px solid var(--ink); outline-offset: 3px; }
 /* Start still has to be within reach. */
-body:not(.tv) .guest-panel:has(.modes) .roster { max-height: 28svh; margin-bottom: 14px; }
+body:not(.tv) .guest-panel:has(.modes) .roster { max-height: 28vh; max-height: 28svh; margin-bottom: 14px; }
 #start-note { grid-column: 1 / -1; font-weight: 750; line-height: 1.2; }
 #start-note:empty { display: none; }
 .settings:is(:has([value=room]:checked), :has([value=teams]:checked), :has([value=last]:checked)) [name=pack],
@@ -877,12 +877,12 @@ body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
 .asking #nav .tool:first-child { background: white; color: var(--ink); min-height: 40px; }
 .hero.back { gap: 14px; text-align: center; }
 .back h1 { width: 100%; max-width: 420px; }
-.back > .avatar { --size: min(52vw, 32svh, 260px); position: relative; top: 0; z-index: 0; margin-top: 10px; }
+.back > .avatar { --size: min(52vw, 32vh, 260px); position: relative; top: 0; z-index: 0; margin-top: 10px; }
 .back .button { width: 100%; max-width: 480px; min-height: 84px; margin-top: 6px; font-size: 28px; }
 .back .soft-button { min-height: 48px; }
 .seat { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; --size: 110px; line-height: 1.2; }
 .seat > div { min-width: 0; }
-.seat .winner-name { font-size: min(calc(var(--word) * 90vw), 44px); margin-bottom: 6px; }
+.seat .winner-name { font-size: min(calc(var(--word) * (100vw - 200px) * 1.4), 44px); margin-bottom: 6px; }
 
 @media (max-height: 700px) and (max-width: 760px) {
   .my-team .question-info { gap: 4px 10px; }
@@ -898,8 +898,7 @@ body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
   .round .option { min-height: 58px; padding: 5px 12px 5px 5px; font-size: 18px; }
   .round .letter { min-height: 48px; width: 44px; font-size: 26px; }
   .my-team .hint { margin-top: 8px; font-size: 16px; }
-  .my-team .question-footer { display: none; }
-  .my-team:has([data-action=reveal]) .question-footer { display: flex; }
+  .my-team .question-footer:not(:has([data-action=reveal])) { display: none; }
   .survey-item { margin-top: 14px; }
   .survey-item h1 { font-size: min(calc(var(--fit) * 210px), 48px); }
   .back h1 { max-width: 190px; }

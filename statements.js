@@ -14,9 +14,9 @@ export const statements = [
   },
   {
     topic: 'Animals', level: 1, true: true,
-    text: 'Wombats leave cube-shaped droppings.',
-    fact: 'The uneven stretch of a wombat\'s intestine shapes its droppings into cubes.',
-    source: 'https://en.wikipedia.org/wiki/Wombat',
+    text: 'A group of flamingos is called a flamboyance.',
+    fact: 'Flamingos get their pink color from the algae and brine shrimp they eat.',
+    source: 'https://nationalzoo.si.edu/animals/news/why-are-flamingos-pink-and-other-flamingo-facts',
   },
   {
     topic: 'Science', level: 1, true: true,

@@ -573,7 +573,18 @@ class Room {
     this.auto = on;
     if (this.game.phase === 'results') {
       this.clearTimers();
-      if (on) this.timers.push(setTimeout(() => this.whenAround(() => this.advance()), pause));
+      // If most of the room just lost the connection, give them time to come back.
+      const go = () => this.whenAround(() => {
+        const people = this.game.players.filter(p => !p.bot);
+        const back = people.filter(p => p.online).length;
+        const missing = people.filter(p => !p.online && Date.now() < p.awaited + 20000).length;
+        if (missing <= back) return this.advance();
+        // Those who are back still get to see the results.
+        this.held = null;
+        this.timers.push(setTimeout(go, 3000));
+        this.publish();
+      });
+      if (on) this.timers.push(setTimeout(go, pause));
     }
     this.publish();
   }
