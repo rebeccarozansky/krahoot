@@ -99,10 +99,7 @@ export function waitingTv(link) {
 // Only people on the Wi-Fi can start games.
 export function home(canHost) {
   return `<section class="hero">
-    <div class="intro">
-      <h1><img src="/logo.svg" alt="Krahoot"></h1>
-      <p class="tagline">Rarer answers. Bigger scores.</p>
-    </div>
+    <h1 class="intro"><img src="/logo.svg" alt="Krahoot"></h1>
     <div class="join-panel">
       <form id="pin-form">
         <input type="text" id="pin" aria-label="Game PIN" name="pin" placeholder="Game PIN"
@@ -126,7 +123,7 @@ export function rejoin(seat) {
     ${avatar(seat.avatar ?? 'Puffer', 'moving')}
     ${button('rejoin', seat.name ? `Rejoin as ${escapeText(seat.name)}` : 'Rejoin the game')}
     <p>Your place and your score are kept.</p>
-    ${button('someoneElse', `${seat.name ? `Not ${escapeText(seat.name)}? ` : ''}Join as someone else`, 'soft-button')}
+    ${button('someoneElse', 'Join as someone else', 'soft-button')}
   </section>`;
 }
 
@@ -184,11 +181,11 @@ export function fitRoster(more) {
 
 const modeLines = {
   classic: 'Rarer answers score more',
-  room: 'How well do you know everyone here?',
+  room: 'Guess the numbers for everyone here',
   teams: 'Each team votes on its answer',
-  last: 'One wrong answer and you are out',
+  last: "One wrong answer and you're out",
   order: 'Oldest to newest, smallest to biggest',
-  match: 'Meet who you have the most in common with',
+  match: 'Find someone you have a lot in common with',
 };
 
 const modeChoice = chosen => `<fieldset class="modes">
@@ -204,6 +201,7 @@ const fewest = { classic: 1, room: 3, teams: 2, last: 2, order: 1, match: 4 };
 export function missingPlayers(s, mode) {
   const here = s.roster.filter(p => p.online).length;
   if (s.solo || here >= fewest[mode]) return '';
+  if (fewest[mode] === 1) return 'Nobody is here yet.';
   return `${modes[mode]} needs at least ${plural(fewest[mode], 'player', 'players')}. ${here ? `Only ${here} ${here === 1 ? 'is' : 'are'} here.` : 'Nobody is here yet.'}`;
 }
 
@@ -214,7 +212,7 @@ export function lobby(s, settings) {
       <div class="pin-details">
         <p>Scan the code, or go to <strong>${address(s.link)}</strong></p>
         <div class="game-pin"><span>Game PIN</span><b>${formatPin(s.pin)}</b></div>
-        ${button('copy', `${icon('copy', 17)} Copy invite link`, 'text-button')}
+        ${button('copy', `${icon('copy', 17)} Copy link`, 'text-button')}
       </div>
       <img src="/qr/${s.pin}?${new URL(s.link).host}" alt="Scan to join game ${s.pin}" class="qr">
     </div>` : `<p class="subheading">${s.solo ? 'Beat five bots with your rarest answers.' : `Game PIN: ${formatPin(s.pin)}`}</p>`}
@@ -225,7 +223,7 @@ export function lobby(s, settings) {
         <h2>Players <span id="player-count">${s.size}</span></h2>
         ${s.host && !s.solo ? `<div class="roster-actions">
           ${button('addBot', `${icon('plus', 16)} Add bot`, 'soft-button')}
-          ${s.me ? button('watch', 'Spectate', 'soft-button') : button('playToo', 'Play too', 'soft-button')}
+          ${s.me ? button('watch', 'Just watch', 'soft-button') : button('playToo', 'Play too', 'soft-button')}
         </div>` : ''}
       </div>
       <div class="roster" aria-live="polite">${roster(s)}</div>
@@ -276,8 +274,8 @@ function answerArea(s) {
     const answer = s.unit ? `${s.me.answer} ${s.unit}` : s.me.answer;
     return `<p class="locked">${eyes(1)}${icon('check')} Locked in <b style="${fit(answer)}">${escapeText(answer)}</b></p>`;
   }
-  // About the people here only the unread emails get that high.
-  const words = !s.people ? ['thousand', 'million', 'billion'] : s.unit === 'emails' ? ['thousand'] : [];
+  // About the people here only these get that high.
+  const words = !s.people ? ['thousand', 'million', 'billion'] : ['emails', 'photos'].includes(s.unit) ? ['thousand'] : [];
   if (s.unit) return `<form id="answer-form" class="guess">
     <input name="answer" type="text" aria-label="Your guess, in ${escapeText(s.unit)}" aria-describedby="reading" placeholder="Your guess"
       maxlength="80" enterkeyhint="send" autocomplete="off" autocorrect="off" spellcheck="false" required>
@@ -309,9 +307,9 @@ export function survey(s) {
     <div class="question-info"><b>Guess the room</b>${lateLine(s)}${timer(s)}</div>
     <h1>Secret survey</h1>
     <p>Answer on your phone.</p>
-    <p>Nobody sees your answers. Only totals for the whole room are shown.</p>
+    <p>Nobody sees who said what. Only the room's numbers are shown.</p>
     <div class="done-count"><span class="eyes-shut">${eyes()}</span><strong>${s.locked}</strong> <span>of ${s.size} done</span></div>
-    <div class="question-footer">${s.host ? button('reveal', 'End survey', 'tool') : ''}</div>
+    <div class="question-footer">${s.host ? button('reveal', 'Start guessing', 'tool') : ''}</div>
   </section>`;
 }
 
@@ -327,7 +325,7 @@ function surveyCard(s) {
     ${done ? `<div class="survey-item">
       <span class="eyes-shut">${eyes()}</span>
       <h1>Your secrets are safe</h1>
-      <p class="hint">Next, everyone guesses the room's totals. Waiting for the others.</p>
+      <p class="hint">Next, everyone guesses the room's numbers. Waiting for the others.</p>
     </div>` : `<div class="survey-item">
       <h1 style="${fit(item.prompt)}">${escapeText(item.prompt)}</h1>
       ${item.kind === 'number' ? `<form id="survey-form" novalidate>
@@ -341,8 +339,8 @@ function surveyCard(s) {
         ${button('skip', 'Skip this one', 'soft-button')}
       </div>
     </div>`}
-    <p class="secret">Your answers stay secret. Only the room's totals are shown.</p>
-    ${s.host ? `<div class="question-footer">${button('reveal', 'End survey', 'tool')}</div>` : ''}
+    <p class="secret">Nobody sees who said what. Only the room's numbers are shown.</p>
+    ${s.host ? `<div class="question-footer">${button('reveal', 'Start guessing', 'tool')}</div>` : ''}
   </section>`;
 }
 
@@ -426,11 +424,11 @@ function lastQuestion(s) {
   return `<section class="round last-round ${s.me && !s.me.alive ? 'is-out' : ''}">
     <div class="question-info">
       <b>Statement ${s.number}</b>
-      <b><span id="answers">${s.locked}/${s.size}</span> answered</b>
+      <b><span id="answers">${s.locked} of ${s.size}</span> answered</b>
       ${lateLine(s)}
       ${timer(s)}
     </div>
-    ${s.me ? `<p class="fate"><b>${s.me.alive ? "You're in" : "You're out"}</b> ${s.me.alive ? `${s.alive} of ${s.started} left` : whyOut(s.me)}</p>` : ''}
+    ${s.me ? `<p class="fate"><b>${s.me.alive ? "You're in" : "You're out"}</b> ${s.me.alive ? `${s.alive} of ${s.started} still in` : whyOut(s.me)}</p>` : ''}
     <div class="question-card"><h1 style="${fit(s.prompt)}">${escapeText(s.prompt)}</h1></div>
     <div class="last-foot">
       ${s.me ? '' : `<p class="alive-count">${standing(s.alive)}</p>`}
@@ -447,7 +445,7 @@ function fateNote(s) {
   const { me } = s;
   const right = me.choice === s.correct;
   const [title, line] = me.alive ? ["You're in", right ? `Right. ${plural(s.alive, 'player is', 'players are')} still in.` : "Everyone still in got it wrong, so nobody goes out."]
-    : me.out ? ["You're out", `${me.choice == null ? 'No answer in time' : 'Wrong this time'}. Keep playing for fun, there's more to guess.`]
+    : me.out ? ["You're out", `${me.choice == null ? 'No answer in time' : 'Wrong this time'}. You can keep playing for fun.`]
     : [right ? 'Right!' : me.choice == null ? 'No answer' : 'Wrong', `You're out. ${whyOut(me)}. Keep playing for fun.`];
   return `<div class="result-note ${me.alive ? 'safe' : me.out ? 'just-out shut' : right ? '' : 'shut'}">
     <p>${me.choice == null ? "You didn't answer" : `You said <b>${s.options[me.choice]}</b>`}</p>
@@ -468,7 +466,7 @@ function lastResults(s) {
     </div>
     <p class="alive-count">${standing(s.alive)}</p>
     <div class="out">
-      <h2>${s.out.length ? `${s.out.length} just went out` : s.spared ? 'Everyone missed it, so nobody goes out' : 'Nobody went out'}</h2>
+      <h2>${s.out.length ? `${s.out.length} just went out` : s.spared ? 'Everyone still in missed it, so nobody goes out' : 'Nobody went out'}</h2>
       ${s.out.length ? `<div class="roster ${s.out.length > 20 ? 'faces' : ''}">${chips(s.out)}</div>` : ''}
     </div>
     ${proceed(s, s.over, 'statement')}
@@ -483,9 +481,9 @@ export function question(s) {
   return `<section class="round q${s.number % 3}${s.unit ? ' numbers' : ''}">
     <div class="question-info">
       <b>Question ${s.number} of ${s.rounds}</b>
-      <b><span id="answers">${s.locked}/${s.size}</span> answered</b>
-      ${s.tv ? `<p class="late">Join at <b>${address(s.link)}</b><br>with PIN <b>${formatPin(s.pin)}</b></p>` : ''}
-      <span id="timer" role="timer" aria-label="Seconds remaining"><b>${s.seconds}</b></span>
+      <b><span id="answers">${s.locked} of ${s.size}</span> answered</b>
+      ${lateLine(s)}
+      ${timer(s)}
     </div>
     <div class="question-card">
       <h1 style="${fit(s.prompt)}">${escapeText(s.prompt)}</h1>
@@ -495,15 +493,15 @@ export function question(s) {
     </div>
     ${s.unit ? placeScale(s.double) : rarityScale(s.double)}
     <div class="question-footer">
-      ${s.me ? `<div class="my-score">${avatar(s.me.avatar)} ${name(s.me)} <b>${score(s.me.score)} pts</b></div>` : ''}
-      ${s.host ? button('reveal', 'End question', 'tool') : ''}
+      ${meLine(s, `${score(s.me?.score ?? 0)} pts`)}
+      ${endButton(s)}
     </div>
   </section>`;
 }
 
 export function updateRound(s) {
   const answers = document.querySelector('#answers');
-  const text = `${s.locked}/${s.size}`;
+  const text = `${s.locked} of ${s.size}`;
   if (answers.textContent !== text && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     answers.animate([{ transform: 'scale(1.2)' }, { transform: 'none' }], 250);
   }
@@ -559,18 +557,16 @@ export function results(s) {
   const last = s.number === s.rounds;
   return `<section class="results${s.unit ? ' numbers' : ''}">
     ${s.me ? resultNote(s) : ''}
-    <h1 class="page-title">Round ${s.number} results ${doubled(s)}</h1>
+    <h1 class="page-title">Question ${s.number} of ${s.rounds} ${doubled(s)}</h1>
     <p class="subheading" style="${fit(s.prompt)}">${escapeText(s.prompt)}</p>
     ${s.unit ? `<p class="truth" style="--chars:${Math.max(4, formatNumber(s.truth).length)}"><b>${formatNumber(s.truth)}</b> ${escapeText(s.unit)}${s.people ? ` <small>from ${plural(s.people, 'person', 'people')}</small>` : ''}</p>` : ''}
     <div class="boards">
       ${board('main', s.unit ? 'Closest guesses' : 'Best answers', s.rarest.map((p, i) => answerRow(p, i, s)),
-        s.unit ? 'No guesses this time.' : 'No answers locked in this time.')}
+        s.unit ? 'Nobody guessed this time' : 'Nobody answered this time')}
       ${board('totals', 'Total scores', s.leaders.map((p, i) => scoreRow(p, i, s)))}
     </div>
     ${!s.example || s.me?.pick?.text === s.example ? '' : `<p class="example">Legendary answer: <b>${escapeText(s.example)}</b></p>`}
-    ${s.host ? button('next', last ? 'Show podium' : 'Next question', 'button primary proceed') : ''}
-    ${s.auto ? `<p class="waiting">${last ? 'The podium' : 'The next question'} is coming</p>`
-      : s.host ? '' : '<p class="waiting">Waiting for the host</p>'}
+    ${proceed(s, last)}
   </section>`;
 }
 
@@ -615,7 +611,7 @@ function lastPodium(s) {
   return `<section class="podium last-podium ${alone ? 'alone' : ''}">
       ${confetti()}
       ${alone ? `<div class="survivor">${avatar(winner.avatar, 'moving')}<h1 class="page-title"><span class="winner-name" style="${fit(winner.name)}">${escapeText(winner.name)}</span> is the last one standing</h1></div>`
-        : `<h1 class="page-title">${s.winners.length ? `${s.winners.length} last ones standing` : 'Nobody is left'}</h1>
+        : `<h1 class="page-title">${s.winners.length ? `${s.winners.length} still standing` : 'Nobody is left'}</h1>
       <div class="roster" data-winners="${Math.min(s.winners.length, 9)}">${chips(s.winners)}</div>`}
       ${others.length ? `<div class="lasted"><h2>Lasted longest</h2><ol>${others.slice(0, 4).map(p => `<li>${avatar(p.avatar)}${name(p)}<b>${plural(p.survived, 'statement', 'statements')}</b></li>`).join('')}</ol></div>` : ''}
       ${s.me ? `<p class="placement">${s.winners.some(w => w.id === s.me.id) ? 'You made it to the end!' : `You lasted <strong>${plural(s.me.survived, 'statement', 'statements')}</strong>. ${whyOut(s.me)}.`}</p>` : ''}
@@ -633,7 +629,7 @@ export function podium(s) {
       <ol class="steps">${podiumStep(second, 2)}${podiumStep(first, 1)}${podiumStep(third, 3)}</ol>
       <div class="runners">${others.map((p, i) =>
         `<div><b>${i + 4}</b> ${avatar(p.avatar)}${name(p)}<strong>${score(p.score)} pts</strong></div>`).join('')}</div>
-      ${s.me ? `<p class="placement">You finished <strong>#${s.me.place}</strong> with <strong>${score(s.me.score)} pts</strong></p>` : ''}
+      ${s.me ? `<p class="placement">You finished <strong>#${s.me.place}</strong> with <strong>${score(s.me.score)}&nbsp;pts</strong></p>` : ''}
       ${s.me?.met?.length ? match.met(s.me.met) : ''}
       ${finish(s)}
     </section>`;
@@ -644,19 +640,16 @@ export const closeButton = `<button class="close-dialog" data-action="close" ari
 export function help() {
   return `<h2 id="dialog-title">How to play</h2>
     <div class="instructions">
-      <p><b>Get together.</b> Scan the QR code on the TV, or type in the game PIN.</p>
-      <p>The host picks the game.</p>
-      <p><b>${modes.room}.</b> Answer a short secret survey about yourself, then guess the numbers for everyone here, like the average age. Only totals are shown.</p>
-      <p><b>${modes.teams}.</b> You're put in a team. Everyone votes on the same question, and your team's top pick is its answer. Later questions are worth more.</p>
-      <p><b>${modes.last}.</b> True or false? One wrong answer and you're out, but you can keep playing for fun. The last player left wins.</p>
-      <p><b>${modes.order}.</b> Tap four things in order, first to last. You get 250 points for each one in the right place, and up to 200 more for speed if all four are.</p>
-      <p><b>${modes.match}.</b> Tap a few quick answers, then look for the person you have the most in common with. Type in the code on their phone, and you both score.</p>
-      <p><b>${modes.classic}.</b> The rarer your answer, the more it's worth. Here is how that one works:</p>
-      <p><b>Type a rare answer.</b> Everyone gets the same prompt, like "Name something that beeps." The rarer your answer, the more it's worth. If it's not on the list, try another.</p>
-      <p><b>Be the only one.</b> Say the same as someone else and you split the points.</p>
+      <p>Scan the QR code on the TV, or type in the game PIN. The host picks the game.</p>
+      <p><b>${modes.classic}.</b> Everyone gets the same prompt, like "Name something that beeps." The rarer your answer, the more it's worth. Say the same as someone else and you split the points. If your answer isn't on the list, try another.</p>
       ${rarityScale()}
-      <p><b>Or guess a number.</b> Some questions ask how many. The closest guess gets 1,000 points, the next closest 900, and so on. The same guess gets the same points, with no splitting.</p>
-      <p><b>Finish strong.</b> The last question is worth double points. The highest total wins, and speed only decides equal totals.</p>
+      <p>Some questions ask for a number instead. The closest guess gets 1,000 points, the next closest 900, and so on. The same guess gets the same points.</p>
+      <p><b>${modes.room}.</b> Answer a short secret survey about yourself, then guess the numbers for everyone here, like the average age. The closest guess gets the most points.</p>
+      <p><b>${modes.teams}.</b> You're put in a team. Everyone votes, and your team's top pick is its answer. Later questions are worth more.</p>
+      <p><b>${modes.last}.</b> True or false? A wrong answer or no answer and you're out, but you can keep playing for fun. Whoever is left at the end wins.</p>
+      <p><b>${modes.order}.</b> Tap four things in order, first to last. You get 250 points for each one in the right place, and up to 200 more for speed if all four are.</p>
+      <p><b>${modes.match}.</b> Tap a few quick answers, then look for someone you have a lot in common with. Type in the code on their phone and you both score. The faster, the more.</p>
+      <p><b>Double points.</b> The last question counts double in ${modes.classic}, ${modes.room} and ${modes.order}.</p>
     </div>
     ${button('close', 'Got it')}`;
 }

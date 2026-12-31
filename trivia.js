@@ -1,29 +1,29 @@
 // Four options, one right. Level 1 is for everyone, level 5 should start an argument.
-// Every answer was checked against its source on December 30, 2026. `correct` counts from 0.
+// Every answer was checked against its source on December 31, 2026. `correct` counts from 0.
 export const trivia = [
   {
     topic: 'North Carolina', level: 1, correct: 3,
-    prompt: 'What is the capital of North Carolina?',
-    options: ['Charlotte', 'Durham', 'Greensboro', 'Raleigh'],
-    source: 'https://en.wikipedia.org/wiki/Raleigh,_North_Carolina',
+    prompt: 'What does it mean when the red sign is lit at a Krispy Kreme?',
+    options: ['The drive-thru is closed', 'They are out of glaze', 'The store is full', 'Hot doughnuts are ready'],
+    source: 'https://spoonuniversity.com/news/does-the-krispy-kreme-hot-light-mean-free-doughnuts/',
   },
   {
     topic: 'North Carolina', level: 1, correct: 1,
-    prompt: 'What did the Wright brothers fly near Kitty Hawk in December 1903?',
-    options: ['A helicopter', 'An airplane', 'A hot air balloon', 'A rocket'],
-    source: 'https://en.wikipedia.org/wiki/Wright_brothers',
+    prompt: 'Which food is Mount Olive, North Carolina, famous for?',
+    options: ['Olives', 'Pickles', 'Peaches', 'Peanuts'],
+    source: 'https://en.wikipedia.org/wiki/Mount_Olive,_North_Carolina',
   },
   {
     topic: 'New Year\'s Eve', level: 1, correct: 0,
-    prompt: 'Where in New York City does the famous ball drop on New Year\'s Eve?',
-    options: ['Times Square', 'Central Park', 'Union Square', 'Rockefeller Center'],
-    source: 'https://en.wikipedia.org/wiki/Times_Square_Ball',
+    prompt: 'Which food do many Southerners eat on New Year\'s Day for good luck?',
+    options: ['Black-eyed peas', 'Strawberries', 'Baked potatoes', 'Corn on the cob'],
+    source: 'https://en.wikipedia.org/wiki/Black-eyed_pea',
   },
   {
-    topic: 'Science', level: 1, correct: 2,
-    prompt: 'Which planet is known as the Red Planet?',
-    options: ['Venus', 'Jupiter', 'Mars', 'Mercury'],
-    source: 'https://en.wikipedia.org/wiki/Mars',
+    topic: 'Animals', level: 1, correct: 2,
+    prompt: 'What is a baby kangaroo called?',
+    options: ['Cub', 'Kit', 'Joey', 'Pup'],
+    source: 'https://en.wikipedia.org/wiki/Kangaroo',
   },
   {
     topic: 'Movies and TV', level: 1, correct: 2,
@@ -39,15 +39,15 @@ export const trivia = [
   },
   {
     topic: 'Food', level: 1, correct: 1,
-    prompt: 'What is the main ingredient in guacamole?',
-    options: ['Tomato', 'Avocado', 'Lime', 'Green pepper'],
-    source: 'https://en.wikipedia.org/wiki/Guacamole',
+    prompt: 'Where do peanuts grow?',
+    options: ['On trees', 'Underground', 'On tall vines', 'In ponds'],
+    source: 'https://en.wikipedia.org/wiki/Peanut',
   },
   {
     topic: 'Geography', level: 1, correct: 3,
-    prompt: 'Which ocean touches the coast of California?',
-    options: ['Atlantic', 'Indian', 'Arctic', 'Pacific'],
-    source: 'https://en.wikipedia.org/wiki/California',
+    prompt: 'Which country is shaped like a boot?',
+    options: ['Greece', 'Portugal', 'Norway', 'Italy'],
+    source: 'https://en.wikipedia.org/wiki/Italian_Peninsula',
   },
   {
     topic: 'Sports', level: 1, correct: 1,
@@ -63,9 +63,9 @@ export const trivia = [
   },
   {
     topic: 'Words', level: 1, correct: 2,
-    prompt: 'What do you call a word that means the opposite of another word?',
-    options: ['Synonym', 'Homonym', 'Antonym', 'Acronym'],
-    source: 'https://en.wikipedia.org/wiki/Opposite_(semantics)',
+    prompt: 'Which of these words is the same spelled backward?',
+    options: ['Banana', 'Cinema', 'Racecar', 'Rooster'],
+    source: 'https://en.wikipedia.org/wiki/Palindrome',
   },
   {
     topic: '2026', level: 1, correct: 0,
@@ -117,21 +117,21 @@ export const trivia = [
   },
   {
     topic: 'Food', level: 2, correct: 0,
-    prompt: 'Which nut is used to make marzipan?',
-    options: ['Almond', 'Walnut', 'Cashew', 'Pistachio'],
-    source: 'https://en.wikipedia.org/wiki/Marzipan',
+    prompt: 'Who helped invent the cotton candy machine in 1897?',
+    options: ['A dentist', 'A circus clown', 'A beekeeper', 'A firefighter'],
+    source: 'https://en.wikipedia.org/wiki/Cotton_candy',
   },
   {
     topic: 'Geography', level: 2, correct: 2,
-    prompt: 'Which US state is the largest by area?',
-    options: ['Texas', 'California', 'Alaska', 'Montana'],
-    source: 'https://en.wikipedia.org/wiki/Alaska',
+    prompt: 'Which is the only US state with a one-syllable name?',
+    options: ['Ohio', 'Utah', 'Maine', 'Texas'],
+    source: 'https://www.todayifoundout.com/index.php/2012/06/maine-is-the-only-u-s-state-whose-name-has-only-one-syllable/',
   },
   {
-    topic: 'Science', level: 2, correct: 0,
-    prompt: 'Which gas do plants take in from the air to make their food?',
-    options: ['Carbon dioxide', 'Hydrogen', 'Helium', 'Methane'],
-    source: 'https://en.wikipedia.org/wiki/Photosynthesis',
+    topic: 'Animals', level: 3, correct: 0,
+    prompt: 'What color is a polar bear\'s skin under its fur?',
+    options: ['Black', 'White', 'Pink', 'Gray'],
+    source: 'https://en.wikipedia.org/wiki/Polar_bear',
   },
   {
     topic: 'History', level: 2, correct: 3,
@@ -141,9 +141,9 @@ export const trivia = [
   },
   {
     topic: 'Sports', level: 2, correct: 1,
-    prompt: 'How many players does a baseball team have on the field on defense?',
-    options: ['8', '9', '10', '11'],
-    source: 'https://en.wikipedia.org/wiki/Baseball',
+    prompt: 'Which sport did astronaut Alan Shepard play on the Moon in 1971?',
+    options: ['Tennis', 'Golf', 'Football', 'Bowling'],
+    source: 'https://en.wikipedia.org/wiki/Alan_Shepard',
   },
   {
     topic: 'North Carolina', level: 3, correct: 1,
@@ -164,7 +164,7 @@ export const trivia = [
     source: 'https://en.wikipedia.org/wiki/Mount_Mitchell',
   },
   {
-    topic: '2026', level: 3, correct: 2,
+    topic: '2026', level: 4, correct: 2,
     prompt: 'Which movie won Best Picture at the Oscars in March 2026?',
     options: ['Sinners', 'Marty Supreme', 'One Battle After Another', 'Hamnet'],
     source: 'https://en.wikipedia.org/wiki/98th_Academy_Awards',
@@ -188,7 +188,7 @@ export const trivia = [
     source: 'https://en.wikipedia.org/wiki/Canberra',
   },
   {
-    topic: 'Science', level: 3, correct: 3,
+    topic: 'Science', level: 2, correct: 3,
     prompt: 'Which gas makes up most of the air we breathe?',
     options: ['Oxygen', 'Carbon dioxide', 'Argon', 'Nitrogen'],
     source: 'https://en.wikipedia.org/wiki/Atmosphere_of_Earth',
@@ -248,10 +248,10 @@ export const trivia = [
     source: 'https://www.wsoctv.com/news/trending/billboard-announces-2026s-top-songs/RM553IAQGFBZLA3FZE656M5Q6M/',
   },
   {
-    topic: 'Science', level: 4, correct: 1,
-    prompt: 'How many bones does a typical adult human have?',
-    options: ['186', '206', '226', '256'],
-    source: 'https://en.wikipedia.org/wiki/Human_skeleton',
+    topic: 'Food', level: 4, correct: 1,
+    prompt: 'To a botanist, which of these counts as a berry?',
+    options: ['Strawberry', 'Banana', 'Raspberry', 'Blackberry'],
+    source: 'https://en.wikipedia.org/wiki/Berry_(botany)',
   },
   {
     topic: 'Geography', level: 4, correct: 3,
@@ -273,9 +273,9 @@ export const trivia = [
   },
   {
     topic: 'History', level: 4, correct: 2,
-    prompt: 'In what year was the amendment giving US women the right to vote ratified?',
-    options: ['1912', '1928', '1920', '1933'],
-    source: 'https://en.wikipedia.org/wiki/Nineteenth_Amendment_to_the_United_States_Constitution',
+    prompt: 'Which US president had a pet raccoon at the White House?',
+    options: ['Harry Truman', 'Richard Nixon', 'Calvin Coolidge', 'Abraham Lincoln'],
+    source: 'https://en.wikipedia.org/wiki/Raccoon',
   },
   {
     topic: 'Movies and TV', level: 4, correct: 0,
@@ -284,7 +284,7 @@ export const trivia = [
     source: 'https://en.wikipedia.org/wiki/Goodbye,_Farewell_and_Amen',
   },
   {
-    topic: '2026', level: 4, correct: 2,
+    topic: '2026', level: 3, correct: 2,
     prompt: 'How many astronauts flew around the Moon on NASA\'s Artemis II in April 2026?',
     options: ['2', '3', '4', '6'],
     source: 'https://en.wikipedia.org/wiki/Artemis_II',

@@ -64,7 +64,7 @@ export function question(s) {
   return `<section class="round order-round q${s.number % 3} ${locked ? 'is-locked' : ''} ${s.double ? 'is-double' : ''}">
     <div class="question-info">
       <b>Question ${s.number} of ${s.rounds}</b>
-      <b><span id="answers">${s.locked}/${s.size}</span> answered</b>
+      <b><span id="answers">${s.locked} of ${s.size}</span> answered</b>
       ${lateLine(s)}
       ${timer(s)}
     </div>

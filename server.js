@@ -365,11 +365,12 @@ class Room {
   }
 
   join(socket, { name, avatar }) {
-    // Someone who pressed Leave long ago can't keep the last place.
-    if (this.game.running && this.game.players.length >= 100) {
+    // Someone who pressed Leave long ago can't keep the last place. In the lobby nor can a phone that is away.
+    const { phase, running } = this.game;
+    if ((running || phase === 'lobby') && this.game.players.length >= 100) {
       // Nobody loses a seat to someone who can't come in anyway.
       this.game.checkProfile(name, avatar);
-      const [gone] = [...this.members.values()].filter(m => m.left && !this.isAbsent(m)).sort((a, b) => a.goneAt - b.goneAt);
+      const [gone] = [...this.members.values()].filter(m => m !== this.host && m.player && !m.socket && (m.left || phase === 'lobby') && !this.isAbsent(m)).sort((a, b) => a.goneAt - b.goneAt);
       if (gone) this.game.remove(gone.player);
       this.forgetAbsent();
     }
@@ -421,7 +422,8 @@ class Room {
   disconnect(member) {
     member.socket = null;
     member.goneAt = Date.now();
-    if (member.player) member.player.online = false;
+    const wait = this.game.grace ?? blink;
+    if (member.player) Object.assign(member.player, { online: false, awaited: Date.now() + wait });
     // Keep the seat across a refresh, or while a phone is asleep in a pocket.
     if (member === this.host) {
       member.cleanup = setTimeout(() => this.end('The host disconnected.'), 3600000);
@@ -431,8 +433,10 @@ class Room {
         this.publish();
       }, patience);
     }
-    // The timer is gone with the round.
-    if (this.game.open) this.timers.push(setTimeout(() => this.settle(), this.game.grace ?? blink));
+    // Not one of the round's timers: the next round can start in the meantime, and would wait for them too.
+    setTimeout(() => {
+      if (this.game.open && this.rooms.get(this.pin) === this) this.settle();
+    }, wait).unref();
     this.publishSoon();
   }
 
@@ -488,7 +492,7 @@ class Room {
     member.socket = null;
     Object.assign(member, { left: true, goneAt: Date.now() });
     // Gone for good as far as arrange() is concerned, unlike a phone that lost its connection.
-    Object.assign(member.player, { online: false, awayAt: -Infinity });
+    Object.assign(member.player, { online: false, awaited: 0, awayAt: -Infinity });
     this.sweep();
     this.settle();
   }
@@ -735,7 +739,7 @@ export function createGameServer() {
   // A home has a whole /64 of IPv6 addresses, so those count as one.
   function addressOf(req) {
     const address = String(req.headers['x-forwarded-for'] ?? '');
-    return address.includes(':') ? address.split(':').slice(0, 4).join(':') : address;
+    return address.includes(':') ? address.split('::')[0].split(':').slice(0, 4).join(':') : address;
   }
 
   // For people outside: sixty wrong PINs a minute from one address, so one person can't block joining for the rest,
@@ -784,6 +788,8 @@ export function createGameServer() {
         return !!idle;
       },
     });
+    // `ws` passes on the server's errors. A port that is taken outside may not end the game on the Wi-Fi.
+    if (outside) live.on('error', () => {});
     // Notice phones and TVs that vanished without saying so.
     const heartbeat = setInterval(() => {
       for (const socket of live.clients) {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { on, once } from 'node:events';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
 import { WebSocket } from 'ws';
 import { Game } from '../game.js';
 import { numbers } from '../numbers.js';
@@ -267,7 +267,7 @@ test('the closest guess wins, and everyone equally far off gets the same points'
 
 test('a number question takes only numbers, once and in time, and keeps its value to itself', () => {
   const { game, players: [a, b, c] } = guessing([undefined, undefined, undefined]);
-  for (const text of ['', 'lots', '-5', '5 or 6', '1e5', '9999 trillion']) assert.throws(() => game.lock(a, text, 50), /just a number/, text);
+  for (const text of ['', 'lots', '5 or 6', '1e5', '9999 trillion']) assert.throws(() => game.lock(a, text, 50), /just a number/, text);
   assert.throws(() => game.lock(a, 5, 50), /shorter/);
   assert.deepEqual(game.refused, []);
   assert.throws(() => game.accept(a.id, 'lots'), /gone/);
@@ -419,6 +419,15 @@ test('a host and a phone share a room, enforce roles and reconnect to live resul
   await tv.read('state', s => s.pin !== pin);
   other.send('leave');
   await tv.read('idle');
+});
+
+test('a name has to have something to see, and invisible characters do not make another one', () => {
+  const game = new Game();
+  for (const name of ['\u200b', '\u0000', ' \u202e ', '\u3164']) assert.throws(() => game.add(name, 'crunchy-sit'), /name/);
+  assert.equal(game.add('\u202eAnn\tLee ', 'crunchy-sit').name, 'Ann Lee');
+  assert.throws(() => game.add('Ann\u200b Lee', 'crunchy-sit'), /taken/);
+  // A family is several people with joiners in between.
+  assert.equal(game.add('👨‍👩‍👧', 'crunchy-sit').name, '👨‍👩‍👧');
 });
 
 test('100 people fit, and the next is turned away', () => {
@@ -845,6 +854,18 @@ test('without a public address there is no way in from outside', async t => {
   delete process.env.PUBLIC_URL;
 });
 
+test('a port that is taken outside does not end the game on the Wi-Fi', { timeout: 5000 }, async t => {
+  const other = createServer().listen(0, '127.0.0.1');
+  await once(other, 'listening');
+  Object.assign(process.env, { PUBLIC_URL: 'https://party.example', PUBLIC_PORT: String(other.address().port) });
+  t.after(() => { delete process.env.PUBLIC_URL; delete process.env.PUBLIC_PORT; other.close(); });
+  t.mock.method(console, 'error', () => {});
+  const server = createGameServer().listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server.outside, 'error');
+  assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/`)).status, 200);
+});
+
 test('outside, only the game page can be loaded', { timeout: 5000 }, async t => {
   const { url, status, pin } = await serveOutside(t);
   // Everything the page uses, so a new file can't be forgotten in the list.
@@ -1010,11 +1031,13 @@ test('outside, one person guessing does not block the rest', { timeout: 10000 },
     guest.send('lookup', { pin });
     return guest.read('found');
   };
+  await guess('2001:db8::5', 60);
+  await assert.rejects(lookup('2001:db8::6'), /Too many/);
   await guess('2001:db8:1:2::5', 60);
   // The same home with another address is still the same home.
   await assert.rejects(lookup('2001:db8:1:2::6'), /Too many/);
   await lookup('203.0.113.7');
-  for (let i = 0; i < 9; i++) await guess(`198.51.100.${i}`, 60);
+  for (let i = 0; i < 8; i++) await guess(`198.51.100.${i}`, 60);
   await assert.rejects(lookup('203.0.113.7'), /Too many/);
   assert.equal(await status(`/qr/${pin}`), 200);
 });
@@ -1047,4 +1070,9 @@ test('with 200 people outside, the oldest who is not playing makes room', { time
   assert.equal(idle.filter(c => c.socket.readyState === WebSocket.OPEN).length, 198);
   await host.read('state', s => s.size === 2);
   await connect();
+});
+
+test('a number can be typed the way people say it', () => {
+  for (const [text, value] of [['about 250', 250], ['-34', 34], ['~ 2.5 million', 2500000], ['1,000', 1000]]) assert.equal(parseNumber(text), value, text);
+  for (const text of ['about', '-', '3 millon', '5-6']) assert.equal(parseNumber(text), undefined, text);
 });

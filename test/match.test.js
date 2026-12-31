@@ -269,6 +269,28 @@ test('match: no pair twice with 4 to 100 people, and three rounds wherever there
   }
 });
 
+test('match: pairing sixty people is quick, and as good as it can be where that is known', () => {
+  const people = [...Array(60).keys()];
+  // The best is known: everybody has one person they fit with far better than with the rest.
+  const value = (a, b) => (a >> 1 === b >> 1 ? 50 : (a * 7 + b * 7) % 5);
+  let asked = 0;
+  const groups = pairUp(people, (a, b) => { asked++; return value(a, b); });
+  assert.equal(asked, 60 * 59);
+  assert.ok(groups.every(([a, b]) => a >> 1 === b >> 1));
+  const three = pairUp([1, 2, 3, 4, 5], (a, b) => a + b === 9 ? 100 : 1);
+  assert.deepEqual(three.map(g => g.length), [2, 3]);
+  assert.ok(three.some(g => g.includes(4) && g.includes(5)));
+
+  // The first round is worked out once, not once to see if it can be done and again to do it.
+  const game = begin(20);
+  for (const player of game.players) game.take(player, { answers: {} }, 5);
+  let plans = 0;
+  const { plan } = game;
+  game.plan = () => { plans++; return plan.call(game); };
+  game.reveal(10);
+  assert.deepEqual([game.phase, plans], ['question', 1]);
+});
+
 test('match: people come and go all the time, and nobody is ever stuck alone', () => {
   for (let run = 0; run < 60; run++) {
     const game = begin(4 + random(40));

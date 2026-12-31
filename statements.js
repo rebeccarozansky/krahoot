@@ -1,4 +1,4 @@
-// True or false. Every statement was checked against its source on December 30, 2026.
+// True or false. Every statement was checked against its source on December 31, 2026.
 export const statements = [
   {
     topic: 'Animals', level: 1, true: true,
@@ -69,7 +69,7 @@ export const statements = [
   {
     topic: 'Animals', level: 1, true: false,
     text: 'Bats are blind.',
-    fact: 'Every bat species can see, and many use both sight and sound to get around.',
+    fact: 'Bats can see, and many also use sound to find their way in the dark.',
     source: 'https://www.usgs.gov/faqs/are-bats-blind',
   },
   {
@@ -111,7 +111,7 @@ export const statements = [
   {
     topic: 'History', level: 1, true: false,
     text: 'Benjamin Franklin was once president of the United States.',
-    fact: 'He signed the Declaration and the Constitution, but he never held the presidency.',
+    fact: 'He was president of Pennsylvania\'s council, but never of the United States.',
     source: 'https://en.wikipedia.org/wiki/Benjamin_Franklin',
   },
   {
@@ -128,8 +128,8 @@ export const statements = [
   },
   {
     topic: 'Food', level: 2, true: true,
-    text: 'Hawaiian pizza was invented in Canada.',
-    fact: 'Sam Panopoulos first put pineapple on pizza at his Ontario restaurant in 1962.',
+    text: 'Ham-and-pineapple Hawaiian pizza was invented in Canada.',
+    fact: 'Sam Panopoulos is credited with making it at his Ontario restaurant in 1962.',
     source: 'https://en.wikipedia.org/wiki/Hawaiian_pizza',
   },
   {
@@ -141,7 +141,7 @@ export const statements = [
   {
     topic: 'North Carolina', level: 2, true: true,
     text: 'Venus flytraps are native only to North and South Carolina.',
-    fact: 'Their native range is all within about 100 miles of Wilmington.',
+    fact: 'Their native range is all within about 60 miles of Wilmington.',
     source: 'https://en.wikipedia.org/wiki/Venus_flytrap',
   },
   {
@@ -232,13 +232,13 @@ export const statements = [
     topic: 'Movies and TV', level: 2, true: false,
     text: 'In "Star Wars", Darth Vader says, "Luke, I am your father."',
     fact: 'The real line, in "The Empire Strikes Back", is "No, I am your father."',
-    source: 'https://snopes.com/fact-check/star-wars-luke-i-am-your-father/',
+    source: 'https://lucasfilm.com/news/defining-moments-i-am-your-father',
   },
   {
     topic: 'New Year\'s Eve', level: 2, true: false,
-    text: 'An American wrote the words we sing in "Auld Lang Syne."',
-    fact: 'Scottish poet Robert Burns wrote them down in 1788.',
-    source: 'https://en.wikipedia.org/wiki/Auld_Lang_Syne',
+    text: 'The Times Square ball starts to drop at midnight.',
+    fact: 'It starts at 11:59 p.m. and takes a minute, so midnight is when it lands.',
+    source: 'https://en.wikipedia.org/wiki/Times_Square_Ball',
   },
   {
     topic: 'North Carolina', level: 3, true: true,
@@ -250,12 +250,12 @@ export const statements = [
     topic: 'North Carolina', level: 3, true: true,
     text: 'The first US public university to hold classes was in North Carolina.',
     fact: 'The University of North Carolina at Chapel Hill opened its doors in 1795.',
-    source: 'https://en.wikipedia.org/wiki/University_of_North_Carolina_at_Chapel_Hill',
+    source: 'https://en.wikipedia.org/wiki/Oldest_public_university_in_the_United_States',
   },
   {
     topic: 'New Year\'s Eve', level: 3, true: true,
-    text: 'In England and its colonies, the official year used to begin on March 25.',
-    fact: 'A law moved the start of the year to January 1 beginning in 1752.',
+    text: 'England used to start its new year in March.',
+    fact: 'It began on March 25 until a law moved it to January 1, starting in 1752.',
     source: 'https://en.wikipedia.org/wiki/Calendar_(New_Style)_Act_1750',
   },
   {
@@ -280,7 +280,7 @@ export const statements = [
     topic: 'Geography', level: 3, true: true,
     text: 'Maine is the closest US state to Africa.',
     fact: 'Its eastern coast is a bit over 3,000 miles from Morocco, closer than Florida is.',
-    source: 'https://en.wikipedia.org/wiki/Quoddy_Head_State_Park',
+    source: 'https://www.sciencealert.com/which-us-state-is-closest-to-africa',
   },
   {
     topic: 'History', level: 3, true: true,

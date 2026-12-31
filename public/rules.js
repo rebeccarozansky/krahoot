@@ -66,7 +66,9 @@ const largest = 1e15;
 
 // "2.5 million", "$40k" and "1,000,000" are numbers. Anything unclear is undefined, never a guess at what was meant.
 export function parseNumber(text) {
-  const plain = text.toLowerCase().replaceAll(',', '').replace(/(\d)\s+(?=\d{3}(?!\d))/g, '$1');
+  const plain = text.toLowerCase().replaceAll(',', '').replace(/(\d)\s+(?=\d{3}(?!\d))/g, '$1')
+    // "about 250" and "~250" are 250. So is "-34": how many degrees below zero.
+    .replace(/^\s*(about|around|maybe|like|almost|over|roughly)\s+/, '').replace(/^\s*[~\-–−]\s*(?=[\d.])/, '');
   const [, digits, words] = plain.match(/^\s*\$?\s*(\d+\.?\d*|\.\d+)\s*([a-z\s]*)%?\s*$/) ?? [];
   if (!digits) return;
   let value = Number(digits);

@@ -1,14 +1,9 @@
-// Closest guess wins. Every value was checked against its source on December 30, 2026.
+// Closest guess wins. Every value was checked against its source on December 31, 2026.
 export const numbers = [
   {
     topic: 'North Carolina', value: 13_541_944_859, unit: 'trees',
-    prompt: 'How many trees at least 1 inch thick are in North Carolina\'s forests?',
+    prompt: 'How many trees at least 1 inch thick stood in North Carolina\'s forests in 2023?',
     source: 'https://research.fs.usda.gov/download/treesearch/80315.pdf',
-  },
-  {
-    topic: 'North Carolina', value: 263_250_000, unit: 'pounds',
-    prompt: 'How many pounds of tobacco did USDA expect North Carolina to grow in 2026?',
-    source: 'https://esmis.nal.usda.gov/sites/default/release-files/796123/crop1026.txt',
   },
   {
     topic: 'North Carolina', value: 7_700_000, unit: 'pigs',
@@ -26,23 +21,18 @@ export const numbers = [
     source: 'https://www2.census.gov/programs-surveys/popest/datasets/2020-2026/state/totals/NST-EST2026-ALLDATA.csv',
   },
   {
-    topic: 'North Carolina', value: 80_662, unit: 'miles',
-    prompt: 'How many miles of road did the state of North Carolina maintain in 2025?',
-    source: 'https://connect.ncdot.gov/resources/State-Mapping/Documents/Official_State_Mileage2025.pdf',
-  },
-  {
     topic: 'North Carolina', value: 910_584, unit: 'people',
     prompt: 'How many people went to the 2026 North Carolina State Fair?',
     source: 'https://www.ncagr.gov/news/press-releases/2026/10/26/2026-nc-state-fair-finishes-strong-run',
   },
   {
     topic: 'North Carolina', value: 11_527_939, unit: 'visits',
-    prompt: 'How many visits did Great Smoky Mountains National Park get in 2025?',
+    prompt: 'How many visits did Great Smoky Mountains National Park get in 2025, in both states?',
     source: 'https://www.nps.gov/orgs/1207/03-13-26-2025-visitation-statsitics.htm',
   },
   {
     topic: 'North Carolina', value: 53_574_392, unit: 'passengers',
-    prompt: 'How many passengers went through Charlotte\'s airport in 2025?',
+    prompt: 'How many passengers got on or off planes at Charlotte\'s airport in 2025?',
     source: 'https://assets.ctfassets.net/jaw4bomip9l3/1Brp07X2UP2OKt7YYFM6TY/e733af9daca18ab4aae8e1aa1b7800d0/December_2025_Airline_Activity_Report.pdf',
   },
   {
@@ -74,6 +64,21 @@ export const numbers = [
     topic: 'North Carolina', value: 228, unit: 'feet',
     prompt: 'How many feet long is Grandfather Mountain\'s Mile High Swinging Bridge?',
     source: 'https://grandfather.com/things-to-do/mile-high-swinging-bridge/',
+  },
+  {
+    topic: 'North Carolina', value: 2_900, unit: 'feet',
+    prompt: 'How many feet was the Cape Hatteras Lighthouse moved in 1999?',
+    source: 'https://www.nps.gov/caha/learn/historyculture/movingthelighthouse.htm',
+  },
+  {
+    topic: 'North Carolina', value: 34, unit: 'degrees below zero',
+    prompt: 'How many degrees below zero (Fahrenheit) was North Carolina\'s coldest temperature ever recorded?',
+    source: 'https://climate.ncsu.edu/2015/01/nc-extremes-the-coldest-day-redefined-records/',
+  },
+  {
+    topic: 'North Carolina', value: 65, unit: 'fireplaces',
+    prompt: 'How many fireplaces are in the Biltmore House?',
+    source: 'https://www.biltmore.com/wp-content/uploads/2019/07/FactSheet_BiltmoreBytheNumbers.pdf',
   },
   {
     topic: 'New Year', value: 12_350, unit: 'pounds',
@@ -126,11 +131,6 @@ export const numbers = [
     source: 'https://extension.illinois.edu/blogs/prairies-perennials/2017-08-19-national-honey-bee-day',
   },
   {
-    topic: 'Everyday', value: 24_390, unit: 'pounds',
-    prompt: 'How many pounds of milk did the average US dairy cow make in 2025?',
-    source: 'https://esmis.nal.usda.gov/sites/default/release-files/795884/mlkpdi26.txt',
-  },
-  {
     topic: 'Everyday', value: 105_000_000_000, unit: 'eggs',
     prompt: 'How many eggs did US hens lay in 2025?',
     source: 'https://esmis.nal.usda.gov/sites/default/release-files/795885/plva0426.txt',
@@ -144,11 +144,6 @@ export const numbers = [
     topic: 'Everyday', value: 245_100_000, unit: 'combos',
     prompt: 'How many hot dog and soda combos did Costco sell worldwide in fiscal 2025?',
     source: 'https://s201.q4cdn.com/287523651/files/doc_events/2026/Jan/15/2026-Annual-Shareholders-Meeting-IR-Site.pdf',
-  },
-  {
-    topic: 'Everyday', value: 30_972, unit: 'post offices',
-    prompt: 'How many post offices and branches did the Postal Service run in 2025?',
-    source: 'https://about.usps.com/what/financials/annual-reports/fy2025.pdf',
   },
   {
     topic: 'Everyday', value: 377, unit: 'steps',
@@ -169,5 +164,30 @@ export const numbers = [
     topic: 'Everyday', value: 6_000_000, unit: 'parts',
     prompt: 'How many parts are in a Boeing 747-400 jumbo jet?',
     source: 'https://web.archive.org/web/20130115121647/http://www.boeing.com/commercial/747family/pf/pf_facts.html',
+  },
+  {
+    topic: 'Everyday', value: 119, unit: 'ridges',
+    prompt: 'How many ridges are around the edge of a US quarter?',
+    source: 'https://www.mentalfloss.com/article/28044/how-many-ridges-are-quarter-and-why-are-they-there-first-place',
+  },
+  {
+    topic: 'Everyday', value: 915_103_765, unit: 'ways',
+    prompt: 'How many ways can you put together six 2-by-4 LEGO bricks of the same color?',
+    source: 'https://www.mentalfloss.com/article/92127/how-many-combinations-are-possible-using-6-lego-bricks',
+  },
+  {
+    topic: 'Everyday', value: 55_000, unit: 'tennis balls',
+    prompt: 'How many tennis balls does Wimbledon go through in its two weeks?',
+    source: 'https://www.spokesman.com/stories/2022/jul/08/youre-looking-for-a-lack-of-fluff-why-wimbledon-us/',
+  },
+  {
+    topic: 'Everyday', value: 7, unit: 'bones',
+    prompt: 'How many bones are in a giraffe\'s neck?',
+    source: 'https://animals.sandiegozoo.org/animals/giraffe',
+  },
+  {
+    topic: 'Everyday', value: 32, unit: 'houses',
+    prompt: 'How many little houses come in a standard Monopoly game?',
+    source: 'https://instructions.hasbro.com/en-us/instruction/monopoly-board-game-classic-game-with-storage-tray-and-larger-tokens-family-games-8',
   },
 ];

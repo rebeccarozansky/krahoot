@@ -5,11 +5,11 @@ const saved = 'krahoot-admin';
 // What each game is, which settings it uses, and how many players it takes to start.
 const games = {
   classic: { about: 'Name something on the list. Rarer answers score more.', uses: ['pack', 'length', 'seconds'], needs: 1 },
-  room: { about: 'Everyone answers about themselves in secret, then guesses the averages.', uses: ['length', 'seconds'], needs: 3 },
-  teams: { about: 'Up to four teams. The answer most of a team picks is its answer.', uses: ['length', 'seconds'], needs: 2 },
-  last: { about: 'True or false. One wrong answer and you are out.', uses: [], needs: 2 },
+  room: { about: "Everyone answers about themselves in secret, then guesses the room's numbers.", uses: ['length', 'seconds'], needs: 3 },
+  teams: { about: 'Up to four teams. The answer most of a team votes for counts.', uses: ['length', 'seconds'], needs: 2 },
+  last: { about: "True or false. One wrong answer and you're out.", uses: [], needs: 2 },
   order: { about: 'Four things to put in order, like oldest to newest.', uses: ['length', 'seconds'], needs: 1 },
-  match: { about: 'Six quick questions, then people look for who they have the most in common with. About 10 minutes.', uses: [], needs: 4 },
+  match: { about: 'Six quick questions, then people look for someone they have a lot in common with. About 10 minutes.', uses: [], needs: 4 },
 };
 const rows = new Map();
 // Where each command was last used, so that a failure is shown there.
@@ -99,10 +99,10 @@ function send(command, data, from) {
 
 function nextStep() {
   switch (state.pin && state.phase) {
-    case 'lobby': return ['start', 'Start'];
+    case 'lobby': return ['start', 'Start game'];
     case 'question': return ['reveal', state.mode === 'match' ? 'End round' : 'End question'];
     case 'survey': return ['reveal', state.mode === 'match' ? 'Start matching' : 'Start guessing'];
-    case 'results': return ['next', state.number === state.rounds || (state.mode === 'last' && state.alive <= 1) ? 'Show the podium' : state.mode === 'last' ? 'Next statement' : state.mode === 'match' ? 'Next round' : 'Next question'];
+    case 'results': return ['next', state.number === state.rounds || (state.mode === 'last' && state.alive <= 1) ? 'Show podium' : state.mode === 'last' ? 'Next statement' : state.mode === 'match' ? 'Next round' : 'Next question'];
     case 'podium': return ['again', 'Back to the lobby'];
     default: return ['create', 'Create game'];
   }
@@ -158,10 +158,10 @@ function render() {
   const { mode } = state;
   // Last one standing ends when it ends.
   text($('#phase'), asking ? mode === 'last' ? `Statement ${state.number}` : `${mode === 'match' ? 'Round' : 'Question'} ${state.number} of ${state.rounds}`
-    : { lobby: 'Lobby', survey: 'Secret survey', podium: 'Podium' }[phase] ?? 'No game running');
+    : { lobby: 'Lobby', survey: mode === 'match' ? 'Quick questions' : 'Secret survey', podium: 'Podium' }[phase] ?? 'No game running');
   $('#clock').hidden = !running;
   $('#prompt').hidden = !asking && phase !== 'survey';
-  text($('#prompt'), phase === 'survey' ? `Everyone is answering about themselves. ${mode === 'match' ? 'Only what two matches have in common is shown, and only to them' : 'Nobody sees the answers, not even you'}.` : state.prompt ?? '');
+  text($('#prompt'), phase === 'survey' ? mode === 'match' ? 'Two people who match see what they both picked. Nobody sees the rest.' : 'Everyone is answering about themselves. Nobody sees the answers, not even you.' : state.prompt ?? '');
   renderRefused(asking);
   $('#status').hidden = !phase;
   $('#guest').hidden = state.adminRun !== false;

@@ -1,6 +1,6 @@
 // Put it in order. The items are in the right order here; the server shuffles them.
 // `value` is what sorts them and `shown` is what the TV reveals.
-// Every value was checked against its source on December 30, 2026.
+// Every value was checked against its source on December 31, 2026.
 export const order = [
   {
     topic: 'North Carolina', from: 'Highest', to: 'Lowest',
@@ -8,7 +8,7 @@ export const order = [
     items: [
       { text: 'Mount Mitchell', value: 6684, shown: '6,684 ft' },
       { text: 'Blowing Rock (the town)', value: 3600, shown: 'about 3,600 ft' },
-      { text: 'Asheville', value: 2134, shown: '2,134 ft' },
+      { text: 'Asheville', value: 2130, shown: '2,130 ft' },
       { text: 'Greensboro', value: 897, shown: '897 ft' },
     ],
     source: [
@@ -25,7 +25,7 @@ export const order = [
     items: [
       { text: 'Bank of America tower', value: 871, shown: '871 ft' },
       { text: 'Chimney Rock (the rock)', value: 315, shown: '315 ft' },
-      { text: 'Cape Hatteras Lighthouse', value: 198.5, shown: '198 ft' },
+      { text: 'Cape Hatteras Lighthouse', value: 198.5, shown: 'about 200 ft' },
       { text: 'Wright Brothers Monument', value: 60, shown: '60 ft' },
     ],
     source: [
@@ -40,15 +40,15 @@ export const order = [
     topic: 'North Carolina', from: 'Biggest', to: 'Smallest',
     prompt: 'Put these North Carolina lakes in order of area, biggest first',
     items: [
-      { text: 'Lake Mattamuskeet', value: 40000, shown: '40,000 acres' },
       { text: 'Lake Norman', value: 32510, shown: '32,510 acres' },
       { text: 'Jordan Lake', value: 13940, shown: '13,940 acres' },
+      { text: 'Badin Lake', value: 5350, shown: '5,350 acres' },
       { text: 'Lake Lure', value: 720, shown: '720 acres' },
     ],
     source: [
-      'https://www.fws.gov/refuge/mattamuskeet',
       'https://en.wikipedia.org/wiki/Lake_Norman',
       'https://en.wikipedia.org/wiki/Jordan_Lake',
+      'https://en.wikipedia.org/wiki/Badin_Lake',
       'https://en.wikipedia.org/wiki/Lake_Lure,_North_Carolina',
     ],
   },
@@ -153,7 +153,7 @@ export const order = [
     prompt: 'Put these places in order of total area, biggest first',
     items: [
       { text: 'Australia', value: 2968464, shown: '2.97M sq mi' },
-      { text: 'Greenland', value: 836109, shown: '836,109 sq mi' },
+      { text: 'Greenland', value: 836330, shown: '836,330 sq mi' },
       { text: 'Alaska', value: 665384, shown: '665,384 sq mi' },
       { text: 'Texas', value: 268596, shown: '268,596 sq mi' },
     ],
@@ -456,19 +456,19 @@ export const order = [
     ],
   },
   {
-    topic: 'Sports', from: 'Fewest', to: 'Most',
-    prompt: 'Put these in order of players per side, fewest first',
+    topic: 'Animals', from: 'Oldest', to: 'Newest',
+    prompt: 'Put these in order of when they first lived on Earth, oldest first',
     items: [
-      { text: 'Olympic beach volleyball', value: 2, shown: '2' },
-      { text: 'Ice hockey', value: 6, shown: '6, with goalie' },
-      { text: 'Baseball', value: 9, shown: '9' },
-      { text: 'Rugby union (not sevens)', value: 15, shown: '15' },
+      { text: 'Trees', value: 385, shown: '385M years ago' },
+      { text: 'Stegosaurus', value: 150, shown: '150M years ago' },
+      { text: 'Tyrannosaurus rex', value: 68, shown: '68M years ago' },
+      { text: 'Modern humans', value: 0.3, shown: '0.3M years ago' },
     ],
     source: [
-      'https://en.wikipedia.org/wiki/Beach_volleyball',
-      'https://en.wikipedia.org/wiki/Ice_hockey',
-      'https://en.wikipedia.org/wiki/Baseball',
-      'https://en.wikipedia.org/wiki/Rugby_union',
+      'https://en.wikipedia.org/wiki/Stegosaurus',
+      'https://en.wikipedia.org/wiki/Tree',
+      'https://en.wikipedia.org/wiki/Tyrannosaurus',
+      'https://en.wikipedia.org/wiki/Human',
     ],
   },
   {

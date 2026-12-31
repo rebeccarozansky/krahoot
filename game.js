@@ -13,7 +13,9 @@ export const identity = ({ id, name, avatar, bot }) => ({ id, name, avatar, bot 
 const placeTiers = [4, 3, 3, 2, 2, 2, 1, 1, 1];
 // `right`, `team` and `alive` are for the games in modes.js.
 const freshScore = () => ({ score: 0, time: 0, right: 0, pick: null, refused: null, team: undefined, alive: undefined });
-export const tidyName = name => typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : '';
+// Without what can't be seen, or a name could be blank, look like somebody else's or turn the text around.
+const unseen = /[\p{Cc}\u115f\u1160\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\u3164\ufeff]/gu;
+export const tidyName = name => typeof name === 'string' ? name.replace(/\s+/g, ' ').replace(unseen, '').trim().replace(/\s+/g, ' ') : '';
 
 // 1.2 to 4 times too much or too little, in round numbers, as people guess.
 function botGuess(value) {
@@ -198,7 +200,8 @@ export class Game {
   }
 
   get allLocked() {
-    return this.players.every(p => this.isDone(p) || !p.online);
+    // A phone that lost its connection a moment ago may be right back. Timers can be a moment early.
+    return this.players.every(p => this.isDone(p) || (!p.online && !(Date.now() < p.awaited - 100)));
   }
 
   // When to stop, now that everyone has answered.

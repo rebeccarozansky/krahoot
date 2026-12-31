@@ -24,25 +24,36 @@ const pairsIn = people => people.flatMap((a, i) => people.slice(i + 1).map(b => 
 export function pairUp(people, value) {
   const n = people.length;
   if (n < 2) return [];
-  const values = people.map(a => people.map(b => a === b ? 0 : value(a, b)));
-  const groupAt = i => Math.min(i >> 1, (n >> 1) - 1);
+  // One flat table and no small arrays below: this runs a hundred thousand times while everybody waits.
+  const values = Float64Array.from({ length: n * n }, (_, i) => i % n === Math.floor(i / n) ? 0 : value(people[Math.floor(i / n)], people[i % n]));
+  const last = (n >> 1) - 1;
+  const groupAt = i => Math.min(i >> 1, last);
   let best;
   for (let start = 0; start < 300 && (start < 20 || best.total < 0); start++) {
     const seats = shuffle([...people.keys()]);
     const worth = group => {
-      const [a, b, c] = seats.slice(group * 2, group === (n >> 1) - 1 ? n : group * 2 + 2);
-      return values[a][b] + (c === undefined ? 0 : values[a][c] + values[b][c]);
+      const a = seats[group * 2] * n;
+      const b = seats[group * 2 + 1];
+      if (n % 2 === 0 || group < last) return values[a + b];
+      const c = seats[n - 1];
+      return values[a + b] + values[a + c] + values[b * n + c];
     };
     for (let better = true; better;) {
       better = false;
       for (let i = 0; i < n; i++) {
         for (let j = i + 1; j < n; j++) {
-          const [g, h] = [groupAt(i), groupAt(j)];
+          const g = groupAt(i);
+          const h = groupAt(j);
           if (g === h) continue;
           const before = worth(g) + worth(h);
-          [seats[i], seats[j]] = [seats[j], seats[i]];
+          const seat = seats[i];
+          seats[i] = seats[j];
+          seats[j] = seat;
           if (worth(g) + worth(h) > before + 1e-9) better = true;
-          else [seats[i], seats[j]] = [seats[j], seats[i]];
+          else {
+            seats[j] = seats[i];
+            seats[i] = seat;
+          }
         }
       }
     }
@@ -68,6 +79,8 @@ export class MatchGame extends Game {
   #met = new Map();
   // What each player has in this round: code, group and so on.
   #seats = new Map();
+  // The groups of the first round, which beginRounds() has made already.
+  #first;
 
   start(length, seconds, now) {
     this.ready();
@@ -166,13 +179,14 @@ export class MatchGame extends Game {
 
   // The groups of the next round. Without any this one is the last.
   lookAhead() {
-    const groups = this.index + 1 < rounds ? this.plan() : undefined;
+    const groups = this.index + 1 < rounds ? this.#first ?? this.plan() : undefined;
     this.deck = Array(groups ? rounds : this.index + 1).fill(goal);
     return groups;
   }
 
   next(now) {
     const groups = this.lookAhead();
+    this.#first = undefined;
     super.next(now);
     if (this.phase === 'podium') return this.forget();
     this.hurried = false;
@@ -297,7 +311,8 @@ export class MatchGame extends Game {
       const given = [...this.#answers.values()].filter(kept => kept.has(id)).map(kept => kept.get(id));
       for (const i of options.keys()) this.#counts.set(`${id}/${i}`, { count: given.filter(answer => answer === i).length, of: given.length });
     }
-    if (!this.plan()) {
+    this.#first = this.plan();
+    if (!this.#first) {
       this.reset();
       this.notice = 'Not enough people here to match.';
       return;

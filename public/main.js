@@ -472,7 +472,7 @@ function send(type, data = {}) {
   if (later) unheard = message;
   if (socket.readyState !== WebSocket.OPEN) {
     if (later || type === 'resume') connectionStatus('Connecting...');
-    else notice('Still connecting. Please try again in a moment.');
+    else notice('Still connecting. Try again in a moment.');
     return;
   }
   socket.send(JSON.stringify(message));
@@ -593,13 +593,13 @@ async function copyInvite() {
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(link);
-      notice('Invite link copied');
+      notice('Link copied');
       return;
     } catch (error) {
       if (error.name !== 'NotAllowedError') throw error;
     }
   }
-  modal(`<h2 id="dialog-title">Copy invite link</h2><input type="text" aria-label="Invite link" readonly value="${ui.escapeText(link)}">`);
+  modal(`<h2 id="dialog-title">Copy link</h2><input type="text" aria-label="Invite link" readonly value="${ui.escapeText(link)}">`);
   dialog.querySelector('input').select();
 }
 

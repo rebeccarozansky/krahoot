@@ -10,7 +10,11 @@ import { trivia } from './trivia.js';
 const surveyTime = 60;
 // With fewer answers than this, a result would say too much about one person.
 const fewest = 3;
+// With fewer, everybody can tell who the oldest and the youngest are, so their ages are not asked for.
+const crowd = 8;
 const statementTime = 12;
+// People are still looking up from the last game, and a missed answer is the end.
+const firstStatementTime = 20;
 // How long a team can still change its mind after the last vote.
 const lastCall = 5000;
 
@@ -67,10 +71,12 @@ export class RoomGame extends Game {
   start(length, seconds, now) {
     this.ready();
     checkMenu(length, seconds);
-    check(online(this.players).length >= fewest, `Guess the room needs at least ${fewest} players.`);
+    const here = online(this.players).length;
+    check(here >= fewest, `Guess the room needs at least ${fewest} players.`);
     const age = survey.filter(item => item.id === 'age');
     const others = survey.filter(item => item.id !== 'age');
-    const count = Math.min(others.length, otherItems[length]);
+    // Without those two rounds about age, longer games need one thing more.
+    const count = Math.min(others.length, otherItems[length] + (here < crowd && length > 3 ? 1 : 0));
     this.asked = [...age, ...count ? draw(others, count, this.used) : []];
     this.length = length;
     this.guessing = seconds;
@@ -123,7 +129,8 @@ export class RoomGame extends Game {
     const questions = item => {
       const values = [...this.#answers.values()].filter(kept => Object.hasOwn(kept, item.id)).map(kept => kept[item.id]);
       if (values.length < fewest) return [];
-      return item.stats.map(({ of, prompt, unit }) => ({ of, prompt, unit, value: stats[of](values), people: values.length }));
+      const shown = item.id === 'age' && values.length < crowd ? item.stats.filter(s => s.of === 'average') : item.stats;
+      return shown.map(({ of, prompt, unit }) => ({ of, prompt, unit, value: stats[of](values), people: values.length }));
     };
     const age = this.asked.filter(item => item.id === 'age').flatMap(questions)
       .sort((a, b) => ageOrder.indexOf(a.of) - ageOrder.indexOf(b.of));
@@ -356,12 +363,16 @@ export class LastGame extends ChoiceGame {
       ({ prompt: text, options: ['True', 'False'], correct: isTrue ? 0 : 1, fact }));
     for (const player of this.players) Object.assign(player, { alive: true, wentOut: null });
     this.began = this.players.length;
-    this.begin(deck, statementTime, now);
+    this.begin(deck, firstStatementTime, now);
   }
 
   add(...args) {
     const player = super.add(...args);
-    if (this.phase !== 'lobby') player.alive = false;
+    if (this.phase === 'lobby') return player;
+    player.alive = false;
+    // The first statement took longer, and latecomers stay at the bottom of the table.
+    player.time += (firstStatementTime - statementTime) * 1000;
+    this.rank();
     return player;
   }
 
@@ -375,7 +386,10 @@ export class LastGame extends ChoiceGame {
   }
 
   next(now) {
-    if (!this.over) return super.next(now);
+    if (!this.over) {
+      this.seconds = this.index < 0 ? firstStatementTime : statementTime;
+      return super.next(now);
+    }
     this.phase = 'podium';
     // If everyone who was still in was removed, those who lasted the longest win.
     const winners = this.alive.length ? this.alive : this.players.filter(p => p.score === this.ranked[0].score);

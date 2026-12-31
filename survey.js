@@ -100,4 +100,56 @@ export const survey = [
       { of: 'total', prompt: 'How many unread emails does this whole room have, added together?', unit: 'emails' },
     ],
   },
+  {
+    id: 'pets', kind: 'number', unit: 'pets', min: 0, max: 100, bot: [0, 4],
+    prompt: 'How many pets live in your home?',
+    stats: [
+      { of: 'highest', prompt: 'How many pets does the fullest home in this room have?', unit: 'pets' },
+      { of: 'average', prompt: 'How many pets does the average person here have at home?', unit: 'pets' },
+    ],
+  },
+  {
+    id: 'photos', kind: 'number', unit: 'photos', min: 0, max: 999_999, bot: [100, 30000],
+    prompt: 'About how many photos are on your phone?',
+    stats: [
+      { of: 'average', prompt: 'How many photos are on the average phone in this room?', unit: 'photos' },
+      { of: 'highest', prompt: 'How many photos are on the fullest phone in this room?', unit: 'photos' },
+    ],
+  },
+  {
+    id: 'coffee', kind: 'number', unit: 'cups', min: 0, max: 30, bot: [0, 4],
+    prompt: 'How many cups of coffee did you drink today?',
+    stats: [
+      { of: 'total', prompt: 'How many cups of coffee did this whole room drink today?', unit: 'cups' },
+      { of: 'highest', prompt: 'How many cups did the biggest coffee drinker here have today?', unit: 'cups' },
+    ],
+  },
+  {
+    id: 'nc-years', kind: 'number', unit: 'years', min: 0, max: 110, bot: [0, 60],
+    prompt: 'How many years have you lived in North Carolina?',
+    stats: [
+      { of: 'average', prompt: 'How many years has the average person here lived in North Carolina?', unit: 'years' },
+      { of: 'total', prompt: 'How many years have we all lived in North Carolina, added together?', unit: 'years' },
+    ],
+  },
+  {
+    id: 'tongue', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.7,
+    prompt: 'Can you roll your tongue into a tube?',
+    stats: [{ of: 'yes', prompt: 'How many people in this room can roll their tongue into a tube?', unit: people }],
+  },
+  {
+    id: 'bear', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.4,
+    prompt: 'Have you ever seen a bear in the wild?',
+    stats: [{ of: 'yes', prompt: 'How many people in this room have seen a bear in the wild?', unit: people }],
+  },
+  {
+    id: 'horse', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.6,
+    prompt: 'Have you ever ridden a horse?',
+    stats: [{ of: 'yes', prompt: 'How many people in this room have ridden a horse?', unit: people }],
+  },
+  {
+    id: 'resolution', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.4,
+    prompt: 'Are you making a New Year\'s resolution for 2027?',
+    stats: [{ of: 'yes', prompt: 'How many people in this room are making a New Year\'s resolution for 2027?', unit: people }],
+  },
 ];

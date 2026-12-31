@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { survey } from '../survey.js';
 import { trivia } from '../trivia.js';
 import { statements } from '../statements.js';
+import { closest, normalize, questions } from '../questions.js';
 
 const count = (list, key) => list.reduce((sum, item) => ({ ...sum, [key(item)]: (sum[key(item)] ?? 0) + 1 }), {});
 const unique = list => assert.equal(new Set(list.map(text => text.toLowerCase())).size, list.length);
@@ -49,4 +50,36 @@ test('statements are 20 a level and half true at every level', () => {
     link(item);
     assert.ok(item.topic && item.text.length <= 90 && item.fact && item.fact.length <= 110, item.text);
   }
+});
+
+// Everything on a list has to be reachable as people really type it, and answered with itself.
+test('answers count however they are typed', () => {
+  const find = (prompt, text) => {
+    const question = questions.find(q => q.prompt.includes(prompt));
+    return (question.answers.get(normalize(text)) ?? closest(question, normalize(text)))?.text;
+  };
+  for (const [prompt, text, answer] of [
+    ['an emoji', '😂', 'Laughing crying'], ['an emoji', '😂😂😂', 'Laughing crying'], ['an emoji', '👍🏽', 'Thumbs up'], ['an emoji', '❤️', 'Heart'],
+    ['an emoji', 'Skull 💀', 'Skull'], ['an emoji', '🤷🏾‍♀️', 'Shrug'], ['dog breed', 'Beagle dog', 'Beagle'], ['dog breed', ' beagles 🐶 ', 'Beagle'],
+    ['dog breed', 'poodels', 'Poodle'], ['dog breed', 'huskies', 'Husky'], ['a card game', 'The Uno card game', 'Uno'], ['a card game', 'Go-Fish', 'Go Fish'],
+    ['NBA team', 'Lakers', 'Los Angeles Lakers'], ['NBA team', 'laker', 'Los Angeles Lakers'], ['a pasta', 'Mac + cheese', 'Mac and cheese'],
+    ['a pasta', 'Mac & Cheese', 'Mac and cheese'], ['a board game', 'monoply', 'Monopoly'], ['uses a ball', 'baskeball', 'Basketball'],
+  ]) assert.equal(find(prompt, text), answer, text);
+});
+
+test('every answer on a list finds itself, and a slip never finds another', () => {
+  const wrong = [];
+  for (const q of questions) {
+    assert.ok(q.groups.flat().length >= 25, q.prompt);
+    for (const answer of q.groups.flat()) {
+      assert.equal(q.answers.get(normalize(answer.text)), answer, answer.text);
+      if (q.strict || !/^[a-z]{8,}$/i.test(answer.text)) continue;
+      const word = normalize(answer.text);
+      const slip = word.slice(0, 4) + word.slice(5);
+      const found = q.answers.has(slip) ? undefined : closest(q, slip);
+      if (found && found !== answer) wrong.push(`${answer.text}: ${slip} is ${found.text}`);
+    }
+  }
+  // Without its S, Kingstown is the town of King.
+  assert.deepEqual(wrong.filter(text => !text.startsWith('Kingstown')), []);
 });
