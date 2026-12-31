@@ -117,14 +117,6 @@ export const survey = [
     ],
   },
   {
-    id: 'coffee', kind: 'number', unit: 'cups', min: 0, max: 30, bot: [0, 4],
-    prompt: 'How many cups of coffee did you drink today?',
-    stats: [
-      { of: 'total', prompt: 'How many cups of coffee did this whole room drink today?', unit: 'cups' },
-      { of: 'highest', prompt: 'How many cups did the biggest coffee drinker here have today?', unit: 'cups' },
-    ],
-  },
-  {
     id: 'nc-years', kind: 'number', unit: 'years', min: 0, max: 110, bot: [0, 60],
     prompt: 'How many years have you lived in North Carolina?',
     stats: [
