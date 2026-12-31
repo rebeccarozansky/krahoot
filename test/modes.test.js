@@ -440,7 +440,13 @@ test('another browser can have a seat by name, but only one that nobody is in', 
   assert.notEqual((await other.read('session')).token, a.token);
   assert.deepEqual((({ id, team, avatar }) => [id, team, avatar])((await other.read('state')).me), [me.id, me.team, me.avatar]);
   const old = await back('resume', { token: a.token });
-  assert.match((await old.read('error')).message, /ended/);
+  const { message, taken } = await old.read('error');
+  assert.match(message, /another device/);
+  assert.equal(taken, true);
+  // Joining twice is a double tap, not an error.
+  other.send('join', { pin, name: 'a', avatar: 'crunchy-sit' });
+  other.send('answer', { turn: -1 });
+  assert.match((await other.read('error')).message, /question has ended/);
   b.send('leave');
 
   // A guest's own seat runs their game, so a name is not enough for that.
@@ -518,6 +524,73 @@ test('teams: the last vote shortens the round, and the old timer does not end th
   await a.read('state', s => s.size === 1);
   t.mock.timers.tick(1000);
   await a.read('state', s => s.phase === 'results');
+});
+
+test('votes reach the voter at once and the others together, and never after a newer phase', { timeout: 5000 }, async t => {
+  const wait = setTimeout;
+  const beat = () => new Promise(resolve => wait(resolve, 250));
+  const { host, phones } = await room(t, await serve(t), ['A', 'B', 'C', 'D']);
+  host.send('start', { mode: 'teams', length: 3, seconds: 15 });
+  const { turn } = await phones[0].read('state', isQuestion);
+  await beat();
+  const got = phones.map(({ socket }) => {
+    const list = [];
+    socket.on('message', data => list.push(JSON.parse(data)));
+    return list;
+  });
+  const clear = () => got.forEach(list => list.splice(0));
+  const [a, b, c] = phones;
+  const vote = (phone, choice) => phone.send('answer', { turn, choice });
+
+  for (const choice of [0, 1, 2]) vote(a, choice);
+  vote(b, 3);
+  await beat();
+  // Each of their own votes, and then one for everybody.
+  assert.deepEqual(got[0].map(s => s.me.choice), [0, 1, 2, 2]);
+  assert.deepEqual(got[1].map(s => s.me.choice), [3, 3]);
+  assert.deepEqual(got[2].map(s => s.locked), [2]);
+  clear();
+
+  // The same vote again is only confirmed, and a refused one only refused.
+  vote(a, 2);
+  vote(b, 9);
+  await beat();
+  assert.deepEqual(got.map(list => list.map(m => m.type)), [['state'], ['error'], [], []]);
+  clear();
+
+  // The round ends while a vote is waiting to go out. Nothing of the question comes after the results.
+  vote(c, 1);
+  await c.read('state', s => s.me.choice === 1);
+  host.send('reveal', { turn });
+  await beat();
+  assert.deepEqual(got.map(list => list.map(s => s.phase)), [['results'], ['results'], ['question', 'results'], ['results']]);
+  assert.ok(got.every(list => list.at(-1).teams.reduce((n, team) => n + team.locked, 0) === 3));
+  clear();
+
+  // And the next question doesn't bring back the last one's votes.
+  host.send('next', { turn });
+  vote(a, 0);
+  await beat();
+  assert.deepEqual(got.map(list => list.filter(m => m.type === 'state').map(s => [s.turn, s.me.choice])),
+    phones.map(() => [[turn + 1, null]]));
+});
+
+test('someone who joins or comes back sees the game at once, and the others hear of a crowd together', { timeout: 5000 }, async t => {
+  const wait = setTimeout;
+  const { host, phones: [a], back } = await room(t, await serve(t), ['A']);
+  await new Promise(resolve => wait(resolve, 250));
+  const sizes = [];
+  a.socket.on('message', data => sizes.push(JSON.parse(data).size));
+  const crowd = await Promise.all(['B', 'C', 'D'].map(name => back('join', { name, avatar: 'crunchy-sit' })));
+  for (const phone of crowd) {
+    // In this order: the page needs its seat before the state.
+    await phone.read('session');
+    assert.ok((await phone.read('state')).me);
+  }
+  await host.read('state', s => s.size === 4);
+  await new Promise(resolve => wait(resolve, 250));
+  assert.equal(sizes.at(-1), 4);
+  assert.ok(sizes.length < 3, String(sizes));
 });
 
 test('host and admin: reveal and next in the survey, and the admin never sees an answer', { timeout: 5000 }, async t => {

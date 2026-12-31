@@ -36,6 +36,11 @@ const mostAbsent = 200;
 // How long the results stay up when rounds advance by themselves.
 const pause = 10000;
 
+// How long votes, answers and arrivals are collected before everyone hears about them. Whoever did it hears at once.
+const beat = 100;
+// The real one, also in tests that have a clock of their own.
+const later = setTimeout;
+
 const fonts = {
   '/archivo.woff2': './node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2',
 };
@@ -279,6 +284,8 @@ const seatOf = player => ({ name: player?.name, avatar: player?.avatar, score: p
 
 class Room {
   members = new Map();
+  // Why a token no longer works. Only told to whoever has that token.
+  gone = new Map();
   timers = [];
 
   // The admin's room has a host seat that nobody sits in, so no socket.
@@ -350,6 +357,7 @@ class Room {
 
   takeSeat(socket, member) {
     this.members.delete(member.token);
+    this.gone.set(member.token, { message: 'Your seat is in use on another device. You can join with another name.', taken: true });
     clearTimeout(member.cleanup);
     member.player.online = true;
     this.attach(socket, member.player);
@@ -374,20 +382,36 @@ class Room {
     };
   }
 
+  tell(member) {
+    if (!member.socket) return;
+    const host = member === this.host;
+    send(member.socket, {
+      ...this.view(member.player), host, onTv: this.tv.room === this && this.tv.screens.size > 0,
+      link: host && !this.solo && this.game.phase === 'lobby' ? this.link : undefined,
+    });
+  }
+
+  // Everyone, right away. For a new phase and whatever the host does.
   publish() {
+    this.changed = false;
     this.checkDeserted();
     // Goes on where it stopped, and publishes that.
     if (this.held && !this.isDeserted) return this.held();
-    const onTv = this.tv.room === this && this.tv.screens.size > 0;
-    for (const member of this.members.values()) {
-      if (!member.socket) continue;
-      const host = member === this.host;
-      send(member.socket, {
-        ...this.view(member.player), host, onTv,
-        link: host && !this.solo && this.game.phase === 'lobby' ? this.link : undefined,
-      });
-    }
+    for (const member of this.members.values()) this.tell(member);
     if (this.tv.room === this) this.tv.publish();
+  }
+
+  // `member` right away, and everyone within a beat, unless a publish() comes first.
+  // Each message is made when it is sent, so none is ever older than the one before it.
+  publishSoon(member) {
+    this.checkDeserted();
+    if (this.held && !this.isDeserted) return this.publish();
+    if (member) this.tell(member);
+    this.changed = true;
+    this.soon ??= later(() => {
+      this.soon = null;
+      if (this.changed) this.publish();
+    }, beat);
   }
 
   disconnect(member) {
@@ -405,7 +429,7 @@ class Room {
     }
     // The timer is gone with the round.
     if (this.game.open) this.timers.push(setTimeout(() => this.settle(), blink));
-    this.publish();
+    this.publishSoon();
   }
 
   // There are people in the game, and none of them are connected.
@@ -490,14 +514,19 @@ class Room {
     this.game.remove(player);
     const member = [...this.members.values()].find(m => m.player === player);
     if (member === this.host) member.player = null;
-    else if (member) this.dismiss(member, 'The host removed you from the game.');
+    else if (member) {
+      const message = 'The host removed you from the game.';
+      this.gone.set(member.token, { message });
+      this.dismiss(member, message);
+    }
     // Without anybody but bots, back to the lobby instead of on to the podium, where nobody can join.
     if (this.game.running && !this.game.players.some(p => !p.bot)) return this.backToLobby();
     this.settle();
   }
 
   // After someone answered or went away: the round is over once nobody is left to wait for.
-  settle() {
+  // `by` is whoever answered.
+  settle(by) {
     const { game } = this;
     if (game.open && game.allLocked && !this.isDeserted) {
       const before = game.endsAt;
@@ -505,7 +534,7 @@ class Room {
       if (end <= Date.now()) return this.finishRound();
       if (end !== before) this.stopAt(end);
     }
-    this.publish();
+    this.publishSoon(by);
   }
 
   // An earlier end doesn't need the later timer gone: whichever is first takes the others with it.
@@ -516,6 +545,7 @@ class Room {
   // Whoever ended it, if that was a player, doesn't need telling.
   end(message, by) {
     this.clearTimers();
+    this.changed = false;
     clearTimeout(this.giveUp);
     this.rooms.delete(this.pin);
     for (const member of this.members.values()) this.dismiss(member, member === by ? undefined : message);
@@ -580,12 +610,14 @@ class Room {
     if (msg.type === 'answer' || msg.type === 'survey') {
       check((msg.type === 'survey') === (game.phase === 'survey'), 'That question has ended.');
       try {
-        game.take(member.player, msg, Date.now());
-      } finally {
+        // The same vote again changes nothing for the others.
+        if (game.take(member.player, msg, Date.now()) === false) return this.tell(member);
+      } catch (error) {
         // They can see the refused ones.
         this.tv.tellAdmins();
+        throw error;
       }
-      return this.settle();
+      return this.settle(member);
     } else {
       check(member === this.host, 'Only the host can do that.');
       switch (msg.type) {
@@ -771,7 +803,7 @@ export function createGameServer() {
     if (msg.type === 'resume') {
       const room = rooms.get(msg.pin);
       const member = room?.members.get(msg.token);
-      check(member && !(outside && member === room.host), 'This game has ended.');
+      check(member && !(outside && member === room.host), room?.gone.get(msg.token)?.message ?? 'This game has ended.');
       return { room, member };
     }
     const room = outside ? findFromOutside(msg.pin, missedJoins, address) : rooms.get(msg.pin);
@@ -823,7 +855,12 @@ export function createGameServer() {
           tv.admins.add(socket);
           return tv.tellAdmins();
         }
-        if (socket.member) return socket.member.room.act(socket.member, msg);
+        if (socket.member) {
+          const { room } = socket.member;
+          // The second half of a double tap: they are in.
+          if (msg.type === 'join' && msg.pin === room.pin) return room.tell(socket.member);
+          return room.act(socket.member, msg);
+        }
         if (msg.type === 'create') {
           new Room(rooms, tv, socket, msg.solo === true, origin).publish();
           return;
@@ -840,12 +877,13 @@ export function createGameServer() {
           if (away) room.takeSeat(socket, away);
           else room.join(socket, msg);
         }
-        room.publish();
+        room.publishSoon(socket.member);
       } catch (error) {
         if (!(error instanceof RuleError)) console.error(error);
-        if (msg?.type === 'peek' && error.message === noGame) send(socket, { type: 'noSeat' });
+        const gone = ['resume', 'peek'].includes(msg?.type) ? rooms.get(msg.pin)?.gone.get(msg.token) : undefined;
+        if (msg?.type === 'peek' && error.message === noGame) send(socket, { type: 'noSeat', ...gone });
         else send(socket, {
-          type: 'error', action: msg?.type, do: msg?.do,
+          type: 'error', action: msg?.type, do: msg?.do, taken: gone?.taken,
           message: error instanceof RuleError ? error.message : "That didn't go through. Try again.",
         });
         // Someone outside who isn't in a game and keeps getting it wrong is guessing.

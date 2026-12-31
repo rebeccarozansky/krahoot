@@ -1,4 +1,4 @@
-import { avatars, creatures, crunchy, durations, formatNumber, lengths, memes, modes, nameLimit, packs, parseNumber, picture, placePoints, tiers } from './rules.js';
+import { avatars, creatures, crunchy, durations, formatNumber, has, lengths, memes, modes, nameLimit, packs, parseNumber, picture, placePoints, tiers } from './rules.js';
 
 const paths = {
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.4 9a2.7 2.7 0 1 1 4.2 2.25Q12 12 12 13.7M12 17h.01"/>',
@@ -37,11 +37,11 @@ export function avatar(type, use = '') {
     return `<span class="avatar ${type}" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="/avatars.svg#${type}"/></svg></span>`;
   }
   const still = picture(type);
-  const moves = use === 'moving' && Object.hasOwn(memes, type) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const moves = use === 'moving' && has(memes, type) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const src = [...moves ? [picture(type, true)] : [], still].find(file => !missing.has(file));
   if (!src) return avatar(creatures[avatars.indexOf(type) % creatures.length]);
   // The still shows until the moving one is there.
-  return `<span class="avatar" aria-hidden="true"${src === still ? '' : ` style="background:url(${still}) center/cover"`}><img src="${src}" alt=""
+  return `<span class="avatar photo" aria-hidden="true"${src === still ? '' : ` style="background:url(${still}) center/cover"`}><img src="${src}" alt=""
     width="256" height="256" data-type="${type}" data-use="${use}" ${use === 'lazy' ? 'loading="lazy" decoding="async"' : ''}></span>`;
 }
 
@@ -51,15 +51,18 @@ export function replaceMissing(img) {
   img.parentElement.outerHTML = avatar(img.dataset.type, img.dataset.use);
 }
 
-// Sizes for text that fills its block: --fit from the amount of text, --word from the longest word (M and W are wide).
+// Sizes for text that fills its block: --fit from the amount of text, --word from the longest word, --line for all of it
+// on one line (M and W are wide).
+const width = text => text.length + (text.match(/[mw]/gi)?.length ?? 0) * .45;
 const fit = text => `--fit:${(1 / Math.sqrt(Math.max(text.length, 5))).toFixed(3)};--word:${
-  (1 / Math.max(4, ...text.split(/[\s-]+/).map(word => word.length + (word.match(/[mw]/gi)?.length ?? 0) * .45))).toFixed(3)}`;
+  (1 / Math.max(4, ...text.split(/[\s-]+/).map(width))).toFixed(3)};--line:${(1 / Math.max(4, width(text))).toFixed(3)}`;
 
 // The o's of the logo. Every step of the scale has a pair, looking its own way.
 const eyes = (i = 0) => {
   const [x, y] = [[7, 6], [-8, 4], [6, -8], [-6, -7]][i % 4];
-  return `<svg class="eyes" viewBox="0 0 124 60" aria-hidden="true"><g fill="#fff"><circle cx="30" cy="30" r="30"/><circle cx="94" cy="30" r="30"/></g>
-    <g fill="#17091f"><circle cx="${30 + x}" cy="${30 + y}" r="14"/><circle cx="${94 + x}" cy="${30 + y}" r="14"/></g></svg>`;
+  // The blink is on the outside: Chrome can't animate a drawing without redrawing the page for every frame.
+  return `<span class="eyes" aria-hidden="true"><svg viewBox="0 0 124 60"><g fill="#fff"><circle cx="30" cy="30" r="30"/><circle cx="94" cy="30" r="30"/></g>
+    <g fill="#17091f"><circle cx="${30 + x}" cy="${30 + y}" r="14"/><circle cx="${94 + x}" cy="${30 + y}" r="14"/></g></svg></span>`;
 };
 
 function name(player) {
@@ -169,10 +172,11 @@ export function roster(s) {
 }
 
 // On the TV everyone has to be in view: the biggest of nine sizes that still fits.
-export function fitRoster() {
+// `more`: people only came in since the last time, so nothing bigger will fit.
+export function fitRoster(more) {
   const node = document.querySelector('.roster');
   if (!node) return;
-  let size = 0;
+  let size = more ? Number(node.dataset.size) || 0 : 0;
   do node.dataset.size = size; while (node.scrollHeight > node.clientHeight && ++size < 9);
 }
 
@@ -507,7 +511,7 @@ export function updateRound(s) {
 function board(kind, title, rows, empty) {
   return `<section class="board ${kind}">
     <h2>${title}</h2>
-    ${rows.length ? `<ol>${rows.join('')}</ol>` : `<p class="no-answers">${eyes()}${empty}</p>`}
+    ${rows.length ? `<ol class="${rows.length > 3 ? 'many' : ''}">${rows.join('')}</ol>` : `<p class="no-answers">${eyes()}${empty}</p>`}
   </section>`;
 }
 

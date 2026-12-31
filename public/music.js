@@ -29,8 +29,11 @@ export class Sounds {
 
   get level() { return this.enabled && !this.quiet ? this.#volume : 0; }
 
+  // Called for every message, so only when there is something to change.
   fade() {
-    if (this.ctx) this.master.gain.setTargetAtTime(this.level, this.ctx.currentTime, .03);
+    if (!this.ctx || this.faded === this.level) return;
+    this.faded = this.level;
+    this.master.gain.setTargetAtTime(this.level, this.ctx.currentTime, .03);
   }
 
   unlock() {
@@ -52,7 +55,7 @@ export class Sounds {
     this.ctx = ctx;
     this.input = new BiquadFilterNode(ctx, { frequency: 1300, Q: -3 });
     const limiter = new DynamicsCompressorNode(ctx, { threshold: -9, knee: 6, ratio: 20, attack: .002, release: .15 });
-    this.master = new GainNode(ctx, { gain: this.level });
+    this.master = new GainNode(ctx, { gain: this.faded = this.level });
     const echo = new DelayNode(ctx, { delayTime: .13 });
     const feedback = new GainNode(ctx, { gain: .22 });
     this.input.connect(limiter).connect(this.master).connect(ctx.destination);

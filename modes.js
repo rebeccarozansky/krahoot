@@ -186,7 +186,7 @@ class ChoiceGame extends Game {
     check(this.phase === 'question' && now < this.endsAt, 'Time is up for this question.');
     check(player, 'Only players can answer.');
     check(Number.isInteger(choice) && choice >= 0 && choice < this.question.options.length, 'Choose one of the answers.');
-    this.choose(player, choice, now - this.started);
+    return this.choose(player, choice, now - this.started);
   }
 
   guess(chance) {
@@ -267,8 +267,9 @@ export class TeamGame extends ChoiceGame {
     for (const team of this.teams) team.votes = [[], [], [], []];
   }
 
+  // false if nothing changed.
   choose(player, choice, elapsed) {
-    if (player.pick?.choice === choice) return;
+    if (player.pick?.choice === choice) return false;
     const { votes } = this.teamOf(player);
     if (player.pick) votes[player.pick.choice].pop();
     votes[choice].push(++this.order);

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
 
 // Just enough of a browser to run main.js and admin.js: any element exists, and does nothing.
 function element() {
@@ -10,7 +11,7 @@ function element() {
     classList: { add: c => classes.add(c), remove: c => classes.delete(c), toggle: (c, on) => on ? classes.add(c) : classes.delete(c) },
     get firstElementChild() { return element(); },
     querySelector: element, querySelectorAll: () => [], closest: () => null, addEventListener() {}, setAttribute() {}, append() {},
-    appendChild: child => child, insertBefore() {}, replaceChildren() {}, remove() {}, showModal() {}, close() {}, focus() {}, select() {}, animate() {},
+    appendChild: child => child, insertBefore() {}, replaceChildren() {}, remove() {}, showModal() {}, close() {}, focus() {}, select() {}, animate: () => ({ cancel() {} }), cloneNode: element,
   };
 }
 
@@ -51,6 +52,7 @@ async function open(t, file, { session, draft } = {}) {
     get socket() { return sockets.at(-1); },
     connected() { page.socket.readyState = 1; page.socket.onopen(); },
     get: message => page.socket.onmessage({ data: JSON.stringify(message) }),
+    submit: id => heard.submit({ preventDefault() {}, target: { id } }),
     click: action => heard.click({ target: { closest: () => ({ dataset: { action } }) } }),
   };
   page.connected();
@@ -94,6 +96,31 @@ test('"Join as someone else" without a connection goes on once there is one', as
   assert.deepEqual(page.socket.sent, [{ type: 'lookup', pin: '123456' }]);
 });
 
+test('joining over a connection that is dead but looks open goes through on the next one', async t => {
+  const page = await open(t, 'main.js');
+  page.get({ type: 'found', pin: '123456' });
+  globalThis.FormData = class { *[Symbol.iterator]() { yield ['name', 'Bob']; } };
+  page.submit('profile-form');
+  t.mock.timers.tick(4100);
+  assert.equal(page.sockets.length, 2);
+  page.connected();
+  assert.deepEqual(page.socket.sent, [{ type: 'join', name: 'Bob', pin: '123456' }]);
+});
+
+test('someone whose seat was taken on another device can join with another name', async t => {
+  const page = await open(t, 'main.js', { session });
+  page.get({ type: 'error', action: 'resume', message: 'In use on another device.', taken: true });
+  assert.deepEqual(page.socket.sent.at(-1), { type: 'lookup', pin: '123456' });
+  page.get({ type: 'found', pin: '123456' });
+  assert.match(page.nodes.main.innerHTML, /profile-form/);
+});
+
+test('no page script has a lookbehind, which stops the page from loading before iOS 16.4', async () => {
+  for (const file of await readdir(new URL('../public/', import.meta.url))) {
+    if (file.endsWith('.js')) assert.doesNotMatch(await readFile(new URL(`../public/${file}`, import.meta.url), 'utf8'), /\(\?<[=!]/, file);
+  }
+});
+
 test('the survey can be answered after a reload', async t => {
   // `at` is from a page that had been open for longer than this one.
   const draft = { key: '123456/1/7', step: 0, answers: {}, text: '', done: false, at: 1e9 };
@@ -124,4 +151,16 @@ test('the admin has no points buttons where the server refuses points', async t 
   assert.ok(page.nodes['#list'].classes.has('pointless'));
   page.get({ ...state, mode: 'teams' });
   assert.ok(!page.nodes['#list'].classes.has('pointless'));
+});
+
+// Most Chromecasts run Chrome 90. One rule or call it doesn't know, and the TV shows a broken screen or none.
+test('the TV page uses nothing newer than Chrome 90', async () => {
+  const read = file => readFile(new URL(`../public/${file}`, import.meta.url), 'utf8');
+  for (const file of ['main.js', 'views.js', 'stream.js', 'music.js', 'rules.js']) {
+    assert.doesNotMatch(await read(file), /Object\.hasOwn\(|Object\.groupBy|structuredClone|\.(at|findLast|toSorted|toReversed|toSpliced|with)\(|static \{/, file);
+  }
+  const css = (await read('style.css')).replace(/\/\*[^]*?\*\//g, '');
+  const forTv = css.match(/[^{}]+(?=\{)/g).filter(rule => /\.tv\b|\.with-|\.stream-full/.test(rule.replaceAll(':not(.tv)', '')));
+  assert.ok(forTv.length > 100);
+  assert.deepEqual(forTv.filter(rule => /:has\(/.test(rule)), []);
 });

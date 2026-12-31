@@ -53,7 +53,9 @@ export const memes = {
   'meme-yikes': 'Yikes',
 };
 export const avatars = [...Object.keys(crunchy), ...Object.keys(memes)];
-export const picture = (id, moving) => `/${Object.hasOwn(memes, id) ? 'memes' : 'crunchy'}/${id}${moving ? '-move' : ''}.webp`;
+// Object.hasOwn is newer than the browser in most Chromecasts, which is Chrome 90.
+export const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+export const picture = (id, moving) => `/${has(memes, id) ? 'memes' : 'crunchy'}/${id}${moving ? '-move' : ''}.webp`;
 export const nameLimit = 16;
 
 // Number questions: the closest guess gets the most, and everyone equally far off gets the same.
@@ -64,13 +66,15 @@ const largest = 1e15;
 
 // "2.5 million", "$40k" and "1,000,000" are numbers. Anything unclear is undefined, never a guess at what was meant.
 export function parseNumber(text) {
-  const plain = text.toLowerCase().replaceAll(',', '').replace(/(?<=\d)\s+(?=\d{3}(?!\d))/g, '');
+  const plain = text.toLowerCase().replaceAll(',', '').replace(/(\d)\s+(?=\d{3}(?!\d))/g, '$1');
   const [, digits, words] = plain.match(/^\s*\$?\s*(\d+\.?\d*|\.\d+)\s*([a-z\s]*)%?\s*$/) ?? [];
   if (!digits) return;
   let value = Number(digits);
   for (const word of words.split(/\s+/).filter(Boolean)) {
-    if (!Object.hasOwn(scales, word.replace(/(?<=.{4})s$/, ''))) return;
-    value *= scales[word.replace(/(?<=.{4})s$/, '')];
+    // No lookbehind: before iOS 16.4 one of those stops the whole page from loading.
+    const scale = word.replace(/(.{4})s$/, '$1');
+    if (!has(scales, scale)) return;
+    value *= scales[scale];
   }
   // 2.3 million is 2300000, not 2299999.9999999995.
   value = Number(value.toPrecision(15));

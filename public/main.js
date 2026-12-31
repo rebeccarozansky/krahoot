@@ -22,12 +22,19 @@ let secret, picked, reconnected;
 const surveyKey = 'krahoot-survey';
 // The seat someone pressed Leave on and can have back, and whether they were asked if they meant it.
 let seat, asking, connectedAt = 0;
+// The last thing sent, until the server says anything at all. And why this phone lost its seat, for the next screen.
+let unheard, unheardTimer, lostSeat;
 
 // Scanning the code again, or opening the page in a new tab, gives people their seat back.
 if (invite !== null) {
   const { pin } = JSON.parse(localStorage.getItem(sessionKey) ?? '{}');
   if (pin !== invite) localStorage.removeItem(sessionKey);
-  history.replaceState(null, '', location.pathname);
+}
+
+// Until they are in, the PIN stays in the address: phones reload pages that were in the background for a while.
+function useInvite() {
+  pendingPin = null;
+  if (invite !== null && location.search) history.replaceState(null, '', location.pathname);
 }
 
 function notice(message) {
@@ -94,15 +101,36 @@ function show() {
   }
 }
 
+// The color that runs out is one long animation, which the browser moves by itself. Without motion it goes by --remaining.
+let drained;
+function drain(timer, left) {
+  if (drained?.timer === timer && drained.deadline === deadline || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  drained?.bar.cancel();
+  const duration = game.seconds * 1000;
+  const bar = timer.animate([{ transform: 'none' }, { transform: 'translateX(-100%)' }], { duration, fill: 'both', pseudoElement: '::after' });
+  bar.currentTime = duration - left;
+  drained = { timer, deadline, bar };
+}
+
 function updateClock() {
-  if (!['question', 'survey'].includes(game?.phase)) return;
+  if (!['question', 'survey'].includes(game?.phase)) {
+    // Left running without anything to show, it would still wake the page for every frame.
+    drained?.bar.cancel();
+    drained = null;
+    return;
+  }
   const left = Math.max(0, deadline - performance.now());
   const timer = $('#timer');
   const shown = Math.ceil(left / 1000);
   if (shown !== second && shown > 0 && shown <= 5) sounds.play('tick');
   second = shown;
-  timer.querySelector('b').textContent = shown;
-  timer.style.setProperty('--remaining', `${left / (game.seconds * 10)}%`);
+  const digits = timer.querySelector('b');
+  // Only when it changes: this runs eight times a second, and a TV is slow.
+  if (digits.textContent !== `${shown}`) {
+    digits.textContent = shown;
+    timer.style.setProperty('--remaining', `${left / (game.seconds * 10)}%`);
+  }
+  drain(timer, left);
   timer.classList.toggle('hurry', left <= 5000);
   // Better half a survey than none.
   if (left < 1500 && game.draft && !game.draft.done) finishSurvey();
@@ -114,6 +142,7 @@ function showBanner(text) {
   if (node.textContent === text) return;
   node.textContent = text;
   node.hidden = !text;
+  document.body.classList.toggle('with-banner', !!text);
   let size = 84;
   do node.style.fontSize = `${size}px`; while (node.scrollHeight > node.clientHeight && (size -= 4) > 20);
 }
@@ -254,19 +283,50 @@ function finishSurvey() {
   sendSurvey();
 }
 
+// Phones go dark after half a minute without a touch, and a question can take longer. Only https pages may do this.
+let awake;
+function stayAwake() {
+  if (tv || !navigator.wakeLock || document.hidden) return;
+  if (!['survey', 'question', 'results'].includes(game?.phase)) {
+    awake?.then(lock => lock?.release());
+    awake = null;
+    return;
+  }
+  if (awake) return;
+  const mine = awake = navigator.wakeLock.request('screen').catch(() => {});
+  mine.then(lock => {
+    const gone = () => { if (awake === mine) awake = null; };
+    if (lock) lock.onrelease = gone;
+    else gone();
+  });
+}
+// Safari wants a tap before the first time, and none after that.
+let mayStayAwake = tv;
+function askToStayAwake() {
+  if (mayStayAwake) return;
+  mayStayAwake = true;
+  navigator.wakeLock?.request('screen').then(lock => { lock.release(); stayAwake(); }, () => {});
+}
+
 function update(next) {
+  // An answer that was typed and sent, but went nowhere.
+  const typed = unheard?.type === 'answer' && unheard.text && unheard;
   const same = game?.pin === next.pin && game.phase === next.phase && game.turn === next.turn;
   const wasPlaying = !!game?.me;
+  const more = same && next.size >= game.size;
   const hadAnswer = !!game?.me?.answer;
   // The admin switched between the public join link and the Wi-Fi one, or took over from this host.
   const changed = same && (game.link !== next.link || game.host !== next.host);
   recall(next);
   game = next;
   seat = null;
+  useInvite();
   if (reconnected && picked) sendChoice();
   if (reconnected && secret?.done && !game.me.surveyed) sendSurvey();
+  if (reconnected && typed?.turn === game.turn && game.me && !game.me.answer) send('answer', typed);
   reconnected = false;
   hadTv ||= !!game.onTv;
+  stayAwake();
   quieten();
   showNavigation(game.phase);
   if (!same && game.phase !== 'lobby') sounds.play(game.phase === 'survey' ? 'question' : game.phase);
@@ -280,9 +340,13 @@ function update(next) {
     if (dialog.open) dialog.close();
     redraw();
   } else if (game.phase === 'lobby') {
-    $('.roster').innerHTML = ui.roster(game);
+    // Only what changed, so that nobody's picture loads again.
+    const roster = $('.roster');
+    const next = roster.cloneNode();
+    next.innerHTML = ui.roster(game);
+    morph(roster, next);
     $('#player-count').textContent = game.size;
-    if (tv) ui.fitRoster();
+    if (tv) ui.fitRoster(more);
     if (game.host) showStart();
   } else if (game.phase === 'question') {
     // Don't replace a focused answer field when another player locks in.
@@ -292,7 +356,9 @@ function update(next) {
     if (screens[game.phase](game) !== shown) redraw();
   }
   if (['question', 'survey'].includes(game.phase)) {
-    deadline = performance.now() + game.endsAt - game.now;
+    const end = performance.now() + game.endsAt - game.now;
+    // The same moment, give or take what the message needed to get here.
+    if (!(same && Math.abs(end - deadline) < 150)) deadline = end;
     updateClock();
   }
   connectionStatus(game.hostOnline ? '' : 'Waiting for the host to reconnect...');
@@ -317,20 +383,36 @@ function goHome() {
   localStorage.removeItem(sessionKey);
   joinPin = null;
   game = null;
+  unheard = null;
+  stayAwake();
   hadTv = false;
   connectionStatus('');
   show();
 }
 
-function reportError({ action, message }) {
+function reportError({ action, message, taken }) {
   if (action === 'resume') {
+    // Someone came in under their name on another device. The game goes on, so they can too.
+    if (taken) {
+      const { pin } = JSON.parse(localStorage.getItem(sessionKey) ?? '{}');
+      seat = null;
+      goHome();
+      lostSeat = message;
+      pendingPin = pin;
+      return lookUpInvite();
+    }
     const wasPlaying = !!(game || seat);
     seat = null;
     goHome();
-    if (pendingPin !== null) lookUpInvite();
+    if (pendingPin !== null) {
+      // They scanned the code of a game they were in, so this is about that one.
+      lostSeat = "You're no longer in this game, but you can join again.";
+      lookUpInvite();
+    }
     // A game left over from another day is nothing to report.
     if (!wasPlaying) return;
   }
+  if (action === 'lookup') pendingPin = lostSeat = null;
   // A second tap on an answer that already counted.
   if (action === 'answer' && (game?.me?.answer || game?.me?.pick)) return;
   if (action === 'answer' && picked) {
@@ -356,11 +438,19 @@ function reportError({ action, message }) {
 }
 
 function send(type, data = {}) {
+  const message = { type, ...data };
+  // Getting into a game, or answering a question, goes out by itself once there is a connection: see onopen and update.
+  const later = ['lookup', 'join'].includes(type) || type === 'answer' && data.text;
+  if (later) unheard = message;
   if (socket.readyState !== WebSocket.OPEN) {
-    notice('Still connecting. Please try again in a moment.');
+    if (later || type === 'resume') connectionStatus('Connecting...');
+    else notice('Still connecting. Please try again in a moment.');
     return;
   }
-  socket.send(JSON.stringify({ type, ...data }));
+  socket.send(JSON.stringify(message));
+  // Everything gets some answer. If not, this connection is dead, even if it still looks open.
+  clearTimeout(unheardTimer);
+  if (!tv) unheardTimer = setTimeout(wake, 4000);
 }
 
 function connectionStatus(text) {
@@ -372,7 +462,6 @@ function lookUpInvite() {
   // Without a connection, onopen does it.
   if (socket.readyState !== WebSocket.OPEN) return;
   send('lookup', { pin: pendingPin });
-  pendingPin = null;
 }
 
 function connect() {
@@ -389,6 +478,7 @@ function connect() {
     reconnected = true;
     if (tv) send('tv');
     else if (saved) send(saved.left ? 'peek' : 'resume', { pin: saved.pin, token: saved.token });
+    else if (['lookup', 'join'].includes(unheard?.type)) send(unheard.type, unheard);
     else if (pendingPin !== null) lookUpInvite();
     connectionStatus('');
   };
@@ -400,20 +490,29 @@ function connect() {
   };
   socket.onmessage = event => {
     const msg = JSON.parse(event.data);
+    clearTimeout(unheardTimer);
     if (tv && 'banner' in msg) {
+      const layout = document.body.className;
       sounds.volume = msg.volume;
       showBanner(msg.banner);
       streamHeard = msg.stream.sound && msg.stream.show !== 'off';
       quieten();
       showStream(msg.stream, msg.volume, (id, problem) => send('stream', { id, problem }));
+      // There is more or less room for the names now.
+      if (document.body.className !== layout) ui.fitRoster();
     }
     switch (msg.type) {
       case 'session':
         localStorage.setItem(sessionKey, JSON.stringify({ pin: msg.pin, token: msg.token }));
         break;
       case 'found':
+        pendingPin = null;
+        // The PIN went out twice, and they may be typing a name by now.
+        if (joinPin === msg.pin) break;
         joinPin = msg.pin;
         show();
+        if (lostSeat) reportError({ action: 'join', message: lostSeat });
+        lostSeat = null;
         break;
       case 'state':
         update(msg);
@@ -429,14 +528,21 @@ function connect() {
         // Only on the title screen: by now they may be typing a name.
         if (game || joinPin) break;
         pendingPin = null;
+        // It is on the screen already, and drawing it again could swallow a tap.
+        if (seat?.name === msg.name && seat.pin === msg.pin) break;
         seat = msg;
         show();
         break;
       case 'noSeat':
+        if (msg.taken) {
+          reportError({ ...msg, action: 'resume' });
+          break;
+        }
         localStorage.removeItem(sessionKey);
         if (seat) {
           seat = null;
           show();
+          if (msg.message) notice(msg.message);
         }
         if (pendingPin !== null) lookUpInvite();
         break;
@@ -450,6 +556,7 @@ function connect() {
         if (msg.message) notice(msg.message);
         break;
     }
+    unheard = null;
   };
 }
 
@@ -469,7 +576,11 @@ async function copyInvite() {
 }
 
 document.addEventListener('input', event => {
-  if (event.target.id === 'pin') event.target.value = event.target.value.replace(/\D/g, '').slice(0, 6);
+  if (event.target.id === 'pin') {
+    event.target.value = event.target.value.replace(/\D/g, '').slice(0, 6);
+    // An iPhone's number pad has no Go, and can cover the button.
+    if (event.target.value.length === 6) event.target.form.requestSubmit();
+  }
   if (event.target.name === 'name') draft.name = event.target.value;
   const error = event.target.form?.querySelector('.error');
   if (error) error.hidden = true;
@@ -513,6 +624,8 @@ document.addEventListener('submit', event => {
       send('lookup', data);
       break;
     case 'profile-form':
+      // A double tap.
+      if (unheard?.type === 'join' && socket.readyState === WebSocket.OPEN) break;
       if (game?.host) send('playToo', data);
       else send('join', { ...data, pin: joinPin });
       break;
@@ -533,6 +646,8 @@ document.addEventListener('submit', event => {
 document.addEventListener('click', async event => {
   const button = event.target.closest('button');
   const action = button?.dataset.action;
+  if (action !== 'sound') sounds.unlock();
+  askToStayAwake();
   switch (action) {
     case 'sound':
       sounds.toggle();
@@ -549,6 +664,7 @@ document.addEventListener('click', async event => {
     case 'back':
       // Left from "Is this you?", and not a seat this phone can have.
       seat = null;
+      useInvite();
       goHome();
       break;
     case 'close': dialog.close(); break;
@@ -615,6 +731,7 @@ document.addEventListener('click', async event => {
 });
 
 // Browsers require a gesture before they will start an audio context.
+// On an iPhone the start of a touch isn't one yet, but the click after it is: see there.
 document.addEventListener('pointerdown', event => {
   if (!event.target.closest('[data-action="sound"]')) sounds.unlock();
 });
@@ -623,13 +740,21 @@ document.addEventListener('fullscreenchange', tools);
 // A phone that wakes up can hold a dead connection that still looks open, so make a new one.
 function wake() {
   if (document.hidden || socket.readyState === WebSocket.CONNECTING && performance.now() - connectedAt < 3000) return;
-  if (socket.readyState === WebSocket.OPEN && (!game || tv)) return;
+  if (tv && socket.readyState === WebSocket.OPEN) return;
   socket.onopen = socket.onclose = socket.onmessage = null;
   socket.close();
   connect();
 }
 document.addEventListener('visibilitychange', wake);
-for (const event of ['online', 'pageshow']) addEventListener(event, wake);
+addEventListener('online', wake);
+// After Back or a link the browser may keep this page as it was, and its connection with it. They aren't here, so hang up.
+addEventListener('pagehide', () => {
+  clearTimeout(retry);
+  socket.onopen = socket.onclose = socket.onmessage = null;
+  socket.close();
+});
+// It also fires when the page first loads.
+addEventListener('pageshow', event => { if (event.persisted) wake(); });
 setInterval(updateClock, 120);
 tools();
 if (tv) {

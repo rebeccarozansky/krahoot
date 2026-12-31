@@ -15,7 +15,7 @@ const places = {};
 let slots = [];
 const error = Object.assign(document.createElement('p'), { className: 'error' });
 error.setAttribute('role', 'alert');
-let key, state, socket, retry, deadline, refusedTurn, leaving = false;
+let key, state, socket, retry, deadline, refusedTurn, rowsPin, leaving = false;
 let volumeTimer, volumeHeld = 0, loud = 0.3, listHeld = 0, listTimer, mainTimer;
 
 function text(node, value) {
@@ -92,6 +92,7 @@ function send(command, data, from) {
   if (command.endsWith('cast')) leaving = command === 'uncast';
   if (socket.readyState !== WebSocket.OPEN || !state) return showError('Not sent. Try again once it has reconnected.', command);
   socket.send(JSON.stringify({ type: 'admin', do: command, ...data }));
+  return true;
 }
 
 function nextStep() {
@@ -291,6 +292,12 @@ function scoreText({ score, team, alive }) {
 
 function renderPlayers() {
   const list = $('#list');
+  // Every game counts its players from the start, so a row from another one is somebody else.
+  if (rowsPin !== state.pin) {
+    rowsPin = state.pin;
+    rows.clear();
+    list.replaceChildren();
+  }
   // Rows keep their places just after a tap, so the next tap can't land on someone else.
   const wait = listHeld - performance.now();
   clearTimeout(listTimer);
@@ -337,6 +344,11 @@ function confirmed(button, question) {
   return false;
 }
 
+// What was typed stays if it couldn't be sent.
+function sendBanner(message, from) {
+  if (send('banner', { text: message }, from)) $('#banner').value = '';
+}
+
 function setVolume(value, from) {
   $('#volume').value = Math.round(value * 100);
   showVolume();
@@ -376,7 +388,7 @@ $('#tv').addEventListener('click', event => {
 });
 $('#banner-form').addEventListener('submit', event => {
   event.preventDefault();
-  send('banner', { text: $('#banner').value.trim() }, event.target);
+  sendBanner($('#banner').value.trim(), event.target);
 });
 $('#stream-form').addEventListener('submit', event => {
   event.preventDefault();
@@ -385,7 +397,7 @@ $('#stream-form').addEventListener('submit', event => {
 });
 $('#show').addEventListener('change', event => send('stream', { show: event.target.value }, event.target));
 $('#stream-sound').addEventListener('change', event => send('stream', { sound: event.target.checked }, event.target));
-$('#clear').addEventListener('click', event => send('banner', { text: '' }, event.target));
+$('#clear').addEventListener('click', event => sendBanner('', event.target));
 $('#auto').addEventListener('change', event => send('auto', { on: event.target.checked }, event.target));
 $('#outside').addEventListener('change', event => send('outside', { on: event.target.checked }, event.target));
 $('#settings').addEventListener('submit', event => event.preventDefault());

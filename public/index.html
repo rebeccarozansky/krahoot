@@ -8,6 +8,20 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
     <link rel="preload" as="font" href="/archivo.woff2" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/style.css">
+    <link rel="modulepreload" href="/views.js">
+    <link rel="modulepreload" href="/rules.js">
+    <link rel="modulepreload" href="/music.js">
+    <link rel="modulepreload" href="/stream.js">
+    <script>
+      // With all cookies blocked, or in some apps, there is no storage. Then this page remembers things only while it is open.
+      for (const name of ['localStorage', 'sessionStorage']) {
+        try { window[name].getItem(''); } catch {
+          const kept = new Map();
+          const value = { getItem: key => kept.get(key) ?? null, setItem: (key, text) => kept.set(key, text), removeItem: key => kept.delete(key) };
+          Object.defineProperty(window, name, { value });
+        }
+      }
+    </script>
     <script type="module" src="/main.js"></script>
   </head>
   <body data-screen="home">

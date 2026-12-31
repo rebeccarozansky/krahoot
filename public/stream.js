@@ -3,7 +3,7 @@
 // Private and deleted videos get the same code as ones that may not play on other pages.
 const refusals = [2, 100, 101, 150];
 const box = document.querySelector('#stream');
-let api, player, watch, id, wanted, tell, volume, ready, played, unmutedAt;
+let last, api, player, watch, id, wanted, tell, volume, ready, played, unmutedAt;
 
 function loadApi() {
   return api ??= new Promise((resolve, reject) => {
@@ -23,10 +23,10 @@ function close() {
   clearInterval(watch);
   // The player may be half made, and then it can't clean up after itself.
   try { player?.destroy(); } catch {}
-  player = id = null;
+  player = id = last = null;
   box.replaceChildren();
   box.className = '';
-  document.body.classList.remove('with-stream');
+  document.body.classList.remove('with-stream', 'stream-full');
 }
 
 function fail(problem) {
@@ -113,14 +113,19 @@ async function open() {
 
 // `report(id, problem)` tells the server why the window has closed.
 export function showStream(stream, level, report) {
+  tell = report;
+  // It comes with every answer somebody gives, and nearly always says the same.
+  const asked = JSON.stringify([stream, level]);
+  if (asked === last) return;
   wanted = stream;
   volume = level;
-  tell = report;
   if (stream.show === 'off' || stream.id !== id) close();
   if (stream.show === 'off') return;
+  last = asked;
   // Only the size changes between corner and full screen, so it plays on.
   box.className = stream.show;
   document.body.classList.toggle('with-stream', stream.show === 'corner');
+  document.body.classList.toggle('stream-full', stream.show === 'full');
   if (id) applySound();
   else open();
 }

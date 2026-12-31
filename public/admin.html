@@ -9,6 +9,16 @@
     <title>Krahoot host controls</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/admin.css">
+    <script>
+      // With all cookies blocked, or in some apps, there is no storage. Then this page remembers things only while it is open.
+      for (const name of ['localStorage']) {
+        try { window[name].getItem(''); } catch {
+          const kept = new Map();
+          const value = { getItem: key => kept.get(key) ?? null, setItem: (key, text) => kept.set(key, text), removeItem: key => kept.delete(key) };
+          Object.defineProperty(window, name, { value });
+        }
+      }
+    </script>
     <script type="module" src="/admin.js"></script>
   </head>
   <body>

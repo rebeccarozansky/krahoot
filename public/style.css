@@ -16,7 +16,8 @@
   --orange: #ff7a1a;
   --sky: #6fd0ff;
   --radius: 14px;
-  --side: 20px;
+  /* More where a notch is, when the phone is on its side. */
+  --side: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
   --confetti-0: var(--pink);
   --confetti-1: var(--blue);
   --confetti-2: var(--yellow);
@@ -33,7 +34,9 @@
 body, h1, h2, p, ol, fieldset { margin: 0; padding: 0; }
 button, input, select { font: inherit; color: inherit; }
 button, fieldset { border: none; }
-button, select { cursor: pointer; touch-action: manipulation; }
+button, select { cursor: pointer; }
+/* A quick second tap is no zoom. */
+button, select, label { touch-action: manipulation; }
 button {
   display: inline-flex;
   align-items: center;
@@ -88,7 +91,7 @@ h2 { font-size: 32px; }
 /* Game controls */
 header {
   position: absolute;
-  top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px;
+  top: max(12px, env(safe-area-inset-top)); left: calc(var(--side) - 8px); right: calc(var(--side) - 8px);
   z-index: 2;
   display: flex;
   justify-content: space-between;
@@ -173,7 +176,7 @@ main > * {
 .Starfish { --tile: #d5f23c; }
 .Whale { --tile: #ffb03a; }
 .Turtle { --tile: #ff9b7d; }
-.eyes { width: var(--eyes, 64px); height: auto; animation: blink 5s infinite; }
+.eyes { display: block; flex-shrink: 0; width: var(--eyes, 64px); line-height: 0; animation: blink 5s infinite; }
 .player-name { min-width: 0; overflow-wrap: anywhere; line-height: 1.1; }
 .bot-icon { display: inline-flex; flex-shrink: 0; }
 
@@ -184,6 +187,8 @@ main > * {
   flex-direction: column;
   align-items: center;
 }
+/* Its place is kept while it loads, so nothing moves under a thumb. */
+.hero h1 img { aspect-ratio: 763 / 150; }
 .intro { width: 100%; max-width: 640px; }
 .tagline { margin-top: 14px; font-size: clamp(20px, 5.6vw, 28px); font-weight: 800; line-height: 1.15; }
 .join-panel { width: 100%; max-width: 640px; margin-top: 28px; }
@@ -286,7 +291,6 @@ body:not(.tv) .roster { max-height: 42svh; overflow-y: auto; scrollbar-width: th
   z-index: -1;
   background: var(--time);
   transform: translateX(calc(var(--remaining, 100%) - 100%));
-  transition: transform .12s linear;
 }
 #timer.hurry { --time: var(--late); }
 #timer.hurry b { animation: beat 1s ease-out infinite; }
@@ -338,7 +342,7 @@ mark { display: inline-block; padding: 3px 8px 2px; background: var(--ink); colo
 .t0 { --color: #fff; --on-color: var(--ink); --depth: 0; }
 /* White eyes need an edge on a white step. */
 .t0 .eyes g:first-child { stroke: var(--ink); stroke-width: 5; }
-.t0 .eyes { overflow: visible; }
+.t0 .eyes svg { overflow: visible; }
 .t1 { --color: var(--mint); --on-color: var(--ink); --depth: 1; }
 .t2 { --color: var(--sky); --on-color: var(--ink); --depth: 2; }
 .t3 { --color: #a98bff; --on-color: var(--ink); --depth: 3; }
@@ -414,11 +418,13 @@ body:not(.tv) .numbers .scale { --step: 8px; }
 .steps { overflow: hidden; }
 .step .avatar { background: none; padding: 0; margin-bottom: -4px; }
 /* A creature stands on its step, a photo hangs over it. */
-.step .avatar:has(img) { max-width: 90%; height: auto; aspect-ratio: 1; margin-bottom: 10px; }
+.step .avatar.photo { max-width: 90%; height: auto; aspect-ratio: 1; margin-bottom: 10px; }
 .place-1 { flex: 1.35; --size: 42vw; --wait: 1.6s; --color: var(--pink); --height: 250px; }
 .place-2 { --wait: .9s; --color: var(--yellow); --height: 190px; }
 .place-3 { --color: var(--blue); --height: 164px; color: white; }
 .stand { display: flex; flex-direction: column; width: 100%; height: var(--height); padding: 12px 10px; background: var(--color); text-align: center; align-items: center; gap: 8px; }
+/* A name on two lines makes its step taller. */
+body:not(.tv) .stand { height: auto; min-height: var(--height); }
 .stand > b { order: 1; margin-top: auto; font-size: 60px; }
 .place-3 .stand > b { font-size: 48px; }
 .place-1 .stand > b { font-size: 104px; }
@@ -611,7 +617,7 @@ dialog .button { width: 100%; }
 .tv .answer:nth-child(2):last-child b { font-size: max(26px, min(calc(var(--fit) * var(--fit) * 950px), 84px)); }
 .tv .answer:is(:only-child, :first-child:nth-last-child(2)) .avatar { position: absolute; right: 24px; bottom: -6px; }
 .tv .answer:is(:only-child, :first-child:nth-last-child(2)) .gain { position: absolute; right: 24px; top: 18px; }
-.tv .answer:is(:only-child, :first-child:nth-last-child(2)) .avatar:has(img) { bottom: 20px; }
+.tv .answer:is(:only-child, :first-child:nth-last-child(2)) .avatar.photo { bottom: 20px; }
 .tv .answer:only-child .avatar { --size: 280px; }
 .tv .answer:first-child:nth-last-child(2) .avatar { --size: 150px; }
 .tv .answer:first-child:nth-last-child(2) .row-details { padding-right: 236px; }
@@ -632,12 +638,12 @@ dialog .button { width: 100%; }
 .tv .numbers .main ol { flex: 1; min-height: 0; height: auto; }
 .tv .numbers .no-answers { font-size: 84px; }
 /* Four or five guesses leave each a low row. */
-.tv .numbers ol:has(> :nth-child(4)) .answer { flex: 1; }
-.tv .numbers ol:has(> :nth-child(4)) .answer:first-child { flex: 1.25; }
-.tv .numbers ol:has(> :nth-child(4)) .answer b { margin-top: 1px; font-size: 38px; }
-.tv .numbers ol:has(> :nth-child(4)) .answer:first-child b { font-size: 52px; }
-.tv .numbers ol:has(> :nth-child(4)) .gain strong { margin-top: 3px; font-size: 38px; }
-.tv .numbers ol:has(> :nth-child(4)) .answer:first-child .gain strong { font-size: 48px; }
+.tv .numbers .many .answer { flex: 1; }
+.tv .numbers .many .answer:first-child { flex: 1.25; }
+.tv .numbers .many .answer b { margin-top: 1px; font-size: 38px; }
+.tv .numbers .many .answer:first-child b { font-size: 52px; }
+.tv .numbers .many .gain strong { margin-top: 3px; font-size: 38px; }
+.tv .numbers .many .answer:first-child .gain strong { font-size: 48px; }
 
 .tv .podium { display: block; }
 .tv .podium h1 { font-size: 108px; width: 340px; }
@@ -645,16 +651,18 @@ dialog .button { width: 100%; }
 .tv .steps { position: absolute; left: 372px; right: 0; bottom: 0; margin: 0; height: 720px; }
 .tv .step { --size: 236px; }
 .tv .place-1 { --size: 350px; --height: 356px; }
-.tv .place-1:has(img) { --size: 310px; }
+.tv .place-1 .photo { --size: 310px; }
 .tv .place-2 { --height: 302px; }
 .tv .place-3 { --height: 246px; }
 .tv .stand { padding: 18px 14px; font-size: 32px; line-height: 1; gap: 10px; }
 .tv .stand > b { font-size: 92px; }
 .tv .place-3 .stand > b { font-size: 68px; }
-.tv .place-3 .winner-name { font-size: min(calc(var(--word) * 440px), 50px); }
 .tv .place-1 .stand > b { font-size: 170px; }
 .tv .winner-name { font-size: min(calc(var(--word) * 440px), 60px); }
-.tv .place-1 .winner-name { font-size: min(calc(var(--word) * 600px), 84px); }
+/* Smaller the longer the whole name is (--line), so that a second line never pushes the big number out. */
+.tv .step .winner-name { font-size: min(calc(var(--line) * 620px), 60px); }
+.tv .step .player-name { line-height: .95; }
+.tv .place-1 .winner-name { font-size: min(calc(var(--line) * 860px), 84px); }
 .tv .runners { position: absolute; left: 48px; bottom: 40px; width: 300px; gap: 20px; font-size: 24px; line-height: 1; }
 .tv .runners > div { --size: 72px; display: grid; grid-template-columns: auto auto 1fr; gap: 4px 12px; font-stretch: 75%; }
 .tv .runners .avatar, .tv .runners b { grid-row: 1 / 3; }
@@ -691,6 +699,7 @@ body:not(.tv) .guest-panel:has(.modes) .roster { max-height: 28svh; margin-botto
 
 /* Guess the room: closed eyes, because nobody looks. */
 .survey, .survey-wait { --stage: #a98bff; --time: #c3b0ff; --late: #ff9ac6; }
+.eyes svg { width: 100%; height: auto; }
 .eyes-shut { display: block; --eyes: 104px; }
 .eyes-shut .eyes { animation: none; transform: scaleY(.12); }
 .survey-item { flex: 1; margin-top: 22px; }
@@ -740,6 +749,8 @@ button.option::before { content: ''; position: absolute; inset: 0; z-index: -1; 
 .my-team .hint { min-height: 2.4em; font-weight: 750; }
 .my-team .question-footer { margin-top: auto; }
 .team-panels { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+/* Four in a row are too narrow for a name and a score on a phone. */
+@media (max-width: 760px) { body:not(.tv) .team-panels { grid-auto-flow: row; grid-template-columns: 1fr 1fr; } }
 .team-panels > li { position: relative; padding: 12px 10px; background: var(--team); color: var(--on-team); border-radius: var(--radius); }
 .team-panels .team-name { display: block; font-size: 26px; }
 .team-panels strong { display: block; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
@@ -763,10 +774,13 @@ button.option::before { content: ''; position: absolute; inset: 0; z-index: -1; 
 .right .letter { background: var(--ink); color: var(--mint); }
 .reveal .option { min-height: 64px; }
 .option small { display: block; margin-top: 3px; font-size: 15px; font-weight: 700; }
-.reveal .right { background: var(--mint); animation: light .3s var(--answer) backwards; }
-.reveal .wrong { background: #ffffff2e; color: white; animation: light .3s var(--answer) backwards; }
+.reveal .right { background: var(--mint); }
+.reveal .wrong { background: #ffffff2e; color: white; animation: dark .15s steps(1) var(--answer) backwards; }
+/* The white they all start with fades, which is cheaper than changing the color itself. */
+.reveal .option::before { content: ''; position: absolute; inset: 0; z-index: -1; background: white; opacity: 0; animation: light .3s var(--answer) backwards; }
 .reveal .right :is(.letter svg, small) { animation: appear .3s var(--answer) backwards; }
-@keyframes light { from { background: white; color: var(--ink); } }
+@keyframes light { from { opacity: 1; } }
+@keyframes dark { from { color: var(--ink); } }
 @keyframes appear { from { opacity: 0; } }
 .option .picks { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 /* A long answer keeps the whole line, and the teams go under it. */
@@ -916,8 +930,9 @@ body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
 .tv .letter { width: 76px; font-size: 50px; }
 .tv .team-panels { gap: 14px; margin-top: 18px; }
 .tv .team-panels > li { display: grid; grid-template-columns: 1fr auto; align-items: end; padding: 14px 18px; }
-.tv .team-panels .team-name { font-size: 46px; }
-.tv .team-panels strong { font-size: 40px; line-height: .9; }
+/* YELLOW and 9,999 fit side by side. */
+.tv .team-panels .team-name { font-size: 42px; white-space: nowrap; }
+.tv .team-panels strong { font-size: 36px; line-height: .95; }
 .tv .team-panels span { grid-column: 1 / -1; font-size: 24px; }
 .tv .voted::before { height: 12px; margin: 12px 0 8px; border-radius: 6px; }
 .tv main > .team-results { display: flex; padding: 28px 48px; }
@@ -983,7 +998,7 @@ body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
 .tv .last-podium:not(.alone) h1 { width: auto; }
 .tv .last-podium .roster { align-content: center; flex: 1; min-height: 0; height: auto; margin: 24px 0 28px; }
 .tv .last-podium .player-chip { color: var(--ink); }
-.tv .last-podium [data-size='0']:not(:has(:nth-child(5))) .player-chip { --size: 270px; width: 270px; font-size: 44px; }
+.tv .last-podium [data-size='0']:is([data-winners='2'], [data-winners='3'], [data-winners='4']) .player-chip { --size: 270px; width: 270px; font-size: 44px; }
 .tv .last-podium [data-size]:not([data-size='0'], [data-size='1'], [data-size='2']) .player-chip { color: white; }
 .tv .last-podium:not(.alone) .lasted { display: none; }
 .tv .last-podium .placement { display: none; }
@@ -995,7 +1010,7 @@ body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
 .with-stream .roster[data-size]:is([data-size='1'], [data-size='2'], [data-size='4'], [data-size='5'], [data-size='6'], [data-size='7'], [data-size='8']) .player-chip { font-size: 25px; }
 .with-stream .roster[data-size='2'] .player-chip { width: 120px; }
 .tv.with-stream .star .winner-name { font-size: max(25px, min(calc(var(--word) * 480px), 56px)); }
-.with-stream .steps .winner-name:nth-child(n) { font-size: max(25px, min(calc(var(--word) * 440px), 60px)); }
+.with-stream .steps .winner-name:nth-child(n) { font-size: max(25px, min(calc(var(--line) * 620px), 60px)); }
 
 /* The message gets its own strip, so it doesn't cover the game. */
 #banner {
@@ -1014,22 +1029,30 @@ body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
   line-height: 1;
   overflow-wrap: anywhere;
 }
-.tv:has(#banner:not([hidden])) main { zoom: .8; margin-top: 180px; }
+.with-banner main { zoom: .8; margin-top: 180px; }
 
-/* LIVESTREAM (stream.js). In the corner the game moves over for it, so neither covers the other.
+/* No :has() in anything for the TV: most Chromecasts run Chrome 90, where one drops the whole rule.
+   LIVESTREAM (stream.js). In the corner the game moves over for it, so neither covers the other.
    YouTube wants at least 200 by 200, and nothing on top of its player. */
 #stream { position: fixed; right: 0; bottom: 0; z-index: 8; background: black; }
 #stream iframe { display: block; border: none; }
 #stream.corner { width: 320px; height: 200px; }
 #stream.full { width: 100%; height: 720px; }
-.tv:has(#banner:not([hidden])) #stream.full { height: 576px; }
+.with-banner #stream.full { height: 576px; }
+/* The video has the TV busy enough: no confetti, no blinking, still pictures. Nothing moves behind a full screen. */
+.with-stream :is(.confetti, .photo img[data-use=moving]) { display: none; }
+.with-stream .eyes { animation: none; }
+.stream-full main { visibility: hidden; }
+.stream-full main, .stream-full main :is(*, ::before, ::after) { animation: none; }
 .tv.with-stream { --screen: 960px; }
-.tv.with-stream:has(#banner:not([hidden])) { --screen: 768px; }
+.with-banner.with-stream { --screen: 768px; }
 .tv.with-stream main { width: calc(100% - 320px / .75); zoom: .75; }
-.tv.with-stream:has(#banner:not([hidden])) main { zoom: .75; margin-top: 192px; }
+.with-banner.with-stream main { zoom: .75; margin-top: 192px; }
 .tv.with-stream :is(main > *:not(.confetti), .steps) { height: var(--screen); }
 .tv.with-stream .guest-panel { height: calc(var(--screen) - 316px); }
 .tv.with-stream .guest-panel .roster { height: calc(var(--screen) - 386px); }
+/* The names stay clear of the notice under them. */
+.tv .lobby-notice ~ .guest-panel .roster { height: calc(var(--screen, 720px) - 480px); }
 
 /* A screen that is redrawn because the admin changed something doesn't make its entrance again. */
 .still :not(.eyes) { animation: none; }
