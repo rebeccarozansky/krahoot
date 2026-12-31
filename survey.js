@@ -49,12 +49,25 @@ export const survey = [
     ],
   },
   {
+    id: 'sleep', kind: 'number', unit: 'hours', min: 0, max: 24, bot: [4, 10],
+    prompt: 'How many hours did you sleep last night?',
+    stats: [
+      { of: 'average', prompt: 'How many hours did the average person here sleep last night?', unit: 'hours' },
+      { of: 'lowest', prompt: 'How many hours did this room\'s shortest sleeper get last night?', unit: 'hours' },
+    ],
+  },
+  {
     id: 'siblings', kind: 'number', unit: 'siblings', min: 0, max: 25, bot: [0, 5],
     prompt: 'How many siblings do you have, counting half and step?',
     stats: [
       { of: 'highest', prompt: 'How many siblings does the person here with the most have?', unit: 'siblings' },
       { of: 'total', prompt: 'How many siblings do people in this room have, added together?', unit: 'siblings' },
     ],
+  },
+  {
+    id: 'left-handed', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.11,
+    prompt: 'Do you write with your left hand?',
+    stats: [{ of: 'yes', prompt: 'How many people in this room write with their left hand?', unit: people }],
   },
   {
     id: 'bone', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.4,
