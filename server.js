@@ -16,7 +16,7 @@ import { avatars, picture } from './public/rules.js';
 const pictures = new Set(avatars.map(picture));
 
 // All that people outside the Wi-Fi can do. Anything not listed here is refused.
-const outsideFiles = new Set(['/', '/index.html', '/style.css', '/main.js', '/views.js', '/music.js', '/rules.js',
+const outsideFiles = new Set(['/', '/index.html', '/style.css', '/main.js', '/views.js', '/music.js', '/rules.js', '/receiver.js',
   '/order.js', '/order.css', '/match.js', '/match.css',
   '/avatars.svg', '/icon.svg', '/logo.svg', '/archivo.woff2', ...pictures]);
 const outsideActions = new Set(['lookup', 'join', 'resume', 'peek', 'answer', 'survey', 'leave']);
@@ -244,7 +244,10 @@ class Tv {
         // On bad Wi-Fi the page is often still there, reconnecting or loading. Only start it afresh if that takes too long.
         await this.cast(Date.now() < this.waitUntil ? '--if-gone' : '--if-idle');
       } catch {
-        this.putBack(30000, true);
+        // DashCast still counts as running for a while after its page was closed, so look again soon. Finding the TV
+        // takes some eight seconds as well. This part is also done without a game: the TV then says how to join.
+        if (Date.now() < this.waitUntil) this.putBack(3000);
+        else this.putBack(30000, true);
       }
     }, delay);
   }

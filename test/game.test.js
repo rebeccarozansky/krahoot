@@ -649,6 +649,10 @@ test('a lost TV is tried again until the game ends or the admin takes it off', {
       return s.tv.banner === text;
     });
   };
+  // Past the first minute, in which it is tried more often.
+  let ahead = 0;
+  const { now } = Date;
+  t.mock.method(Date, 'now', () => now() + ahead);
   admin.send('admin', { key: 'secret' });
   for (const stop of ['end', 'uncast']) {
     process.env.CAST_PYTHON = '/usr/bin/true';
@@ -668,6 +672,7 @@ test('a lost TV is tried again until the game ends or the admin takes it off', {
     process.env.CAST_PYTHON = '/usr/bin/false';
     tv.socket.terminate();
     await admin.read('admin', s => !s.tv.connected);
+    ahead += 61000;
     t.mock.timers.tick(5000);
     for (let i = 0; i < 3; i++) {
       await admin.read('admin', s => s.tv.casting);
@@ -731,14 +736,15 @@ test('a TV that may be reconnecting is only started afresh after a while', { tim
   tv.socket.terminate();
   await admin.read('admin', s => !s.tv.connected);
   t.mock.timers.tick(5000);
-  for (let i = 0; i < 2; i++) {
+  // Often while it may still be there, and with those few seconds the minute isn't over.
+  for (let i = 0; i < 3; i++) {
     await admin.read('admin', s => s.tv.casting);
     await admin.read('admin', s => !s.tv.casting);
-    await new Promise(setImmediate);
-    t.mock.timers.tick(30000);
+    await sleep(10);
+    t.mock.timers.tick(i < 2 ? 3000 : 55000);
   }
   await finish('admin');
-  assert.deepEqual(attempts(), ['now', '--if-gone', '--if-gone', '--if-idle']);
+  assert.deepEqual(attempts(), ['now', '--if-gone', '--if-gone', '--if-gone', '--if-idle']);
   // The admin doesn't have to wait.
   admin.send('admin', { do: 'cast' });
   await finish('error');

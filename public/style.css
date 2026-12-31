@@ -1037,6 +1037,9 @@ body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
 .tv .last-podium:not(.alone) .lasted { display: none; }
 .tv .last-podium .placement { display: none; }
 
+/* Only on a Chromecast: see receiver.js. */
+cast-media-player { display: none !important; }
+
 /* The message gets its own strip, so it doesn't cover the game. */
 #banner {
   position: fixed;

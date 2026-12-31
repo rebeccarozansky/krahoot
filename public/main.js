@@ -804,6 +804,7 @@ if (tv) {
   // Chromecasts let a page play sound without a tap. A TV's own browser may need one press of OK.
   if (!sounds.enabled) sounds.toggle();
   sounds.unlock();
+  import('./receiver.js').then(({ stayOpen }) => stayOpen()).catch(() => {});
 }
 show();
 connect();
