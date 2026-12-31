@@ -1,4 +1,4 @@
-import { avatars, creatures, crunchy, durations, formatNumber, has, lengths, memes, modes, nameLimit, packs, parseNumber, picture, placePoints, tiers } from './rules.js';
+import { avatars, creatures, crunchy, durations, formatNumber, lengths, modes, nameLimit, packs, parseNumber, picture, placePoints, tiers } from './rules.js';
 import * as order from './order.js';
 import * as match from './match.js';
 
@@ -33,24 +33,21 @@ export const button = (action, label, style = 'button primary') =>
 // Pictures that didn't load.
 export const missing = new Set();
 
-// `use`: 'moving' where one big avatar shows, 'lazy' in the picker.
-export function avatar(type, use = '') {
+// `lazy` in the picker.
+export function avatar(type, lazy = false) {
   if (creatures.includes(type)) {
     return `<span class="avatar ${type}" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="/avatars.svg#${type}"/></svg></span>`;
   }
-  const still = picture(type);
-  const moves = use === 'moving' && has(memes, type) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const src = [...moves ? [picture(type, true)] : [], still].find(file => !missing.has(file));
-  if (!src) return avatar(creatures[avatars.indexOf(type) % creatures.length]);
-  // The still shows until the moving one is there.
-  return `<span class="avatar photo" aria-hidden="true"${src === still ? '' : ` style="background:url(${still}) center/cover"`}><img src="${src}" alt=""
-    width="256" height="256" data-type="${type}" data-use="${use}" ${use === 'lazy' ? 'loading="lazy" decoding="async"' : ''}></span>`;
+  const src = picture(type);
+  if (missing.has(src)) return avatar(creatures[avatars.indexOf(type) % creatures.length]);
+  return `<span class="avatar photo" aria-hidden="true"><img src="${src}" alt=""
+    width="256" height="256" data-type="${type}" ${lazy ? 'loading="lazy" decoding="async"' : ''}></span>`;
 }
 
-// The still instead of the moving one, or else a sea creature.
+// A sea creature instead.
 export function replaceMissing(img) {
   missing.add(img.getAttribute('src'));
-  img.parentElement.outerHTML = avatar(img.dataset.type, img.dataset.use);
+  img.parentElement.outerHTML = avatar(img.dataset.type);
 }
 
 // Sizes for text that fills its block: --fit from the amount of text, --word from the longest word, --line for all of it
@@ -120,7 +117,7 @@ export function home(canHost) {
 export function rejoin(seat) {
   return `<section class="hero back">
     <h1><img src="/logo.svg" alt="Krahoot"></h1>
-    ${avatar(seat.avatar ?? 'Puffer', 'moving')}
+    ${avatar(seat.avatar ?? 'Puffer')}
     ${button('rejoin', seat.name ? `Rejoin as ${escapeText(seat.name)}` : 'Rejoin the game')}
     <p>Your place and your score are kept.</p>
     ${button('someoneElse', 'Join as someone else', 'soft-button')}
@@ -129,7 +126,7 @@ export function rejoin(seat) {
 
 export function isThisYou(seat) {
   return `<h2 id="dialog-title">Is this you?</h2>
-    <div class="seat">${avatar(seat.avatar, 'moving')}
+    <div class="seat">${avatar(seat.avatar)}
       <div><p class="winner-name" style="${fit(seat.name)}">${escapeText(seat.name)}</p>
       <p>is in this game, but away right now.</p></div></div>
     ${button('itsMe', "Yes, I'm back")}
@@ -140,7 +137,7 @@ const choices = (title, group, chosen) => `<div role="group" aria-label="${title
   <h2 aria-hidden="true">${title}</h2>
   <div class="avatar-options">${Object.entries(group).map(([type, label]) => `
     <label><input type="radio" name="avatar" value="${type}" aria-label="${escapeText(label)}" ${type === chosen ? 'checked' : ''}>
-    ${avatar(type, 'lazy')}</label>`).join('')}</div>
+    ${avatar(type, true)}</label>`).join('')}</div>
 </div>`;
 
 // `draft` is the name and avatar so far, so that they survive drawing this again.
@@ -148,12 +145,12 @@ export function profile(pin, draft, host = false) {
   return `<form id="profile-form" class="profile">
     <h1 id="${host ? 'dialog-title' : 'join-title'}">${host ? 'Play as host' : 'Join game'}</h1>
     ${host ? '' : `<p class="muted">Game PIN: ${formatPin(pin)}</p>
-      <div class="preview">${avatar(draft.avatar, 'moving')}</div>`}
+      <div class="preview">${avatar(draft.avatar)}</div>`}
     <input name="name" type="text" value="${escapeText(draft.name)}" placeholder="Your nickname" maxlength="${nameLimit}" aria-label="Your nickname"
       required autocomplete="off" enterkeyhint="go">
     <fieldset>
       <legend>Choose your avatar</legend>
-      <div class="choices">${choices('Crunchy', crunchy, draft.avatar)}${choices('Memes', memes, draft.avatar)}</div>
+      <div class="choices">${choices('Crunchy', crunchy, draft.avatar)}</div>
     </fieldset>
     <p class="error" role="alert" hidden></p>
     <button class="button primary">${host ? 'Play too' : 'Join game'}</button>
@@ -217,7 +214,7 @@ export function lobby(s, settings) {
       <img src="/qr/${s.pin}?${new URL(s.link).host}" alt="Scan to join game ${s.pin}" class="qr">
     </div>` : `<p class="subheading">${s.solo ? 'Beat five bots with your rarest answers.' : `Game PIN: ${formatPin(s.pin)}`}</p>`}
     ${s.notice ? `<p class="lobby-notice" role="status">${escapeText(s.notice)}</p>` : ''}
-    ${s.me && !s.host ? `<div class="me">${avatar(s.me.avatar, 'moving')}${name(s.me)}</div>` : ''}
+    ${s.me && !s.host ? `<div class="me">${avatar(s.me.avatar)}${name(s.me)}</div>` : ''}
     <div class="guest-panel">
       <div class="roster-heading">
         <h2>Players <span id="player-count">${s.size}</span></h2>
@@ -573,7 +570,7 @@ export function results(s) {
 function podiumStep(player, place) {
   if (!player) return '';
   return `<li class="step place-${place}" aria-label="Place ${place}">
-    ${avatar(player.avatar, 'moving')}
+    ${avatar(player.avatar)}
     <div class="stand"><span class="winner-name" style="${fit(player.name)}">${name(player)}</span><b>${place}</b><strong>${score(player.score)} pts</strong></div>
   </li>`;
 }
@@ -597,7 +594,7 @@ function teamPodium(s) {
         ${eyes(team.place - 1)}
         <div class="stand"><span class="winner-name" style="${fit(team.name)}">${escapeText(team.name)}</span><b>${team.place}</b><strong>${score(team.score)} pts</strong></div>
       </li>`).join('')}</ol>
-      ${s.star ? `<div class="star">${avatar(s.star.avatar, 'moving')}<div><p>Star player</p><p class="winner-name" style="${fit(s.star.name)}">${escapeText(s.star.name)}</p>
+      ${s.star ? `<div class="star">${avatar(s.star.avatar)}<div><p>Star player</p><p class="winner-name" style="${fit(s.star.name)}">${escapeText(s.star.name)}</p>
         <p>${s.star.score} of ${s.rounds} right</p></div></div>` : ''}
       ${mine ? `<p class="placement">Your team, ${escapeText(mine.name)}, finished <strong>#${mine.place}</strong>. You got <strong>${s.me.score} right</strong>.</p>` : ''}
       ${finish(s)}
@@ -610,7 +607,7 @@ function lastPodium(s) {
   const others = s.leaders.filter(p => !s.winners.some(w => w.id === p.id));
   return `<section class="podium last-podium ${alone ? 'alone' : ''}">
       ${confetti()}
-      ${alone ? `<div class="survivor">${avatar(winner.avatar, 'moving')}<h1 class="page-title"><span class="winner-name" style="${fit(winner.name)}">${escapeText(winner.name)}</span> is the last one standing</h1></div>`
+      ${alone ? `<div class="survivor">${avatar(winner.avatar)}<h1 class="page-title"><span class="winner-name" style="${fit(winner.name)}">${escapeText(winner.name)}</span> is the last one standing</h1></div>`
         : `<h1 class="page-title">${s.winners.length ? `${s.winners.length} still standing` : 'Nobody is left'}</h1>
       <div class="roster" data-winners="${Math.min(s.winners.length, 9)}">${chips(s.winners)}</div>`}
       ${others.length ? `<div class="lasted"><h2>Lasted longest</h2><ol>${others.slice(0, 4).map(p => `<li>${avatar(p.avatar)}${name(p)}<b>${plural(p.survived, 'statement', 'statements')}</b></li>`).join('')}</ol></div>` : ''}

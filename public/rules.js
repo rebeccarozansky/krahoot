@@ -31,31 +31,10 @@ export const crunchy = {
   'crunchy-tilt': 'Head tilt',
   'crunchy-holy': 'Holy',
 };
-// MEMES: one line each. The pictures are public/memes/<id>.webp, and <id>-move.webp for the moving one.
-export const memes = {
-  'meme-waiting': 'Still waiting',
-  'meme-who': 'Who?',
-  'meme-wink': 'Wink',
-  'meme-side-eye': 'Side eye',
-  'meme-leaving': "I'm out",
-  'meme-hurry': 'Hurry up',
-  'meme-pop': 'Tongue pop',
-  'meme-shook': 'Shook',
-  'meme-over-it': 'Over it',
-  'meme-tea': 'Sipping tea',
-  'meme-cheer': 'Woohoo',
-  'meme-awkward': 'Awkward',
-  'meme-what': 'What?',
-  'meme-unbothered': 'Unbothered',
-  'meme-salad': 'No thanks',
-  'meme-yuck': 'Yuck',
-  'meme-blink': 'Excuse me?',
-  'meme-yikes': 'Yikes',
-};
-export const avatars = [...Object.keys(crunchy), ...Object.keys(memes)];
+export const avatars = Object.keys(crunchy);
 // Object.hasOwn is newer than the browser in most Chromecasts, which is Chrome 90.
-export const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
-export const picture = (id, moving) => `/${has(memes, id) ? 'memes' : 'crunchy'}/${id}${moving ? '-move' : ''}.webp`;
+const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+export const picture = id => `/crunchy/${id}.webp`;
 export const nameLimit = 16;
 
 // Number questions: the closest guess gets the most, and everyone equally far off gets the same.

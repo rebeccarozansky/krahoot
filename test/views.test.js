@@ -145,7 +145,7 @@ test('the admin has no points buttons where the server refuses points', async t 
   const page = await open(t, 'admin.js');
   const state = {
     type: 'admin', adminRun: true, pin: '123456', link: 'http://a.b/?pin=123456', home: 'http://a.b', phase: 'lobby', turn: 3, size: 0, players: [], refused: [],
-    auto: true, outside: null, tv: { volume: .3, banner: '', stream: { id: null, show: 'off', sound: false, problem: '' } },
+    auto: true, outside: null, tv: { volume: .3, banner: '' },
   };
   page.get({ ...state, mode: 'last' });
   assert.ok(page.nodes['#list'].classes.has('pointless'));
@@ -156,12 +156,12 @@ test('the admin has no points buttons where the server refuses points', async t 
 // Most Chromecasts run Chrome 90. One rule or call it doesn't know, and the TV shows a broken screen or none.
 test('the TV page uses nothing newer than Chrome 90', async () => {
   const read = file => readFile(new URL(`../public/${file}`, import.meta.url), 'utf8');
-  for (const file of ['main.js', 'views.js', 'order.js', 'match.js', 'stream.js', 'music.js', 'rules.js']) {
+  for (const file of ['main.js', 'views.js', 'order.js', 'match.js', 'music.js', 'rules.js']) {
     assert.doesNotMatch(await read(file), /Object\.hasOwn\(|Object\.groupBy|structuredClone|\.(at|findLast|toSorted|toReversed|toSpliced|with)\(|static \{/, file);
   }
   const css = async file => (await read(file)).replace(/\/\*[^]*?\*\//g, '');
   const rules = text => text.match(/[^{}]+(?=\{)/g);
-  const forTv = rules(await css('style.css')).filter(rule => /\.tv\b|\.with-|\.stream-full/.test(rule.replaceAll(':not(.tv)', '')));
+  const forTv = rules(await css('style.css')).filter(rule => /\.tv\b|\.with-/.test(rule.replaceAll(':not(.tv)', '')));
   // In a game's own file every rule can matter to the TV, except the ones for small screens and for the host's lobby.
   for (const file of ['order.css', 'match.css']) {
     const text = await css(file);

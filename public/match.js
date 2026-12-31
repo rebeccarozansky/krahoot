@@ -47,7 +47,7 @@ const inCommon = list => list.length ? `<p>You have this in common:</p><ul>${lis
   : '<p>Nothing in common yet. Find three things when you meet.</p>';
 
 const person = mate => `<div class="mate">
-    <div class="mate-who">${avatar(mate.avatar, 'moving')}<h1 style="${fit(mate.name)}">${escapeText(mate.name)}</h1></div>
+    <div class="mate-who">${avatar(mate.avatar)}<h1 style="${fit(mate.name)}">${escapeText(mate.name)}</h1></div>
     ${mate.away ? '<p class="mate-away">Their phone is asleep. If it stays that way, you get someone new.</p>' : ''}
     <div class="in-common">${inCommon(mate.common)}</div>
   </div>`;
@@ -75,7 +75,7 @@ function foundThem(s) {
   const { found, mates, code } = s.me;
   const waiting = mates.filter(mate => !mate.found);
   return `<div class="match-found">
-      ${avatar(found.avatar, 'moving')}
+      ${avatar(found.avatar)}
       <h1 style="${fit(found.name)}">You found ${escapeText(found.name)}</h1>
       <strong>+${score(found.points)}</strong>
     </div>

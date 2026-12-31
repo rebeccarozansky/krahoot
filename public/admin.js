@@ -139,18 +139,6 @@ function renderTeams() {
   });
 }
 
-function renderStream() {
-  const { connected, stream } = state.tv;
-  $(`#show [value=${stream.show}]`).checked = true;
-  for (const radio of document.querySelectorAll('#show input')) radio.disabled = !stream.id;
-  $('#stream-sound').checked = stream.sound;
-  const link = `youtu.be/${stream.id}`;
-  $('#stream-now').classList.toggle('error', !!stream.problem);
-  text($('#stream-now'), stream.problem || (!stream.id ? 'Paste the link of a video or live stream.'
-    : stream.show === 'off' ? `Ready: ${link}`
-      : connected ? `On the TV: ${link}` : `${link} starts when the game is on the TV.`));
-}
-
 function render() {
   const { phase, players, tv } = state;
   const asking = phase === 'question' || phase === 'results';
@@ -202,7 +190,6 @@ function render() {
   $('#tv').disabled = tv.casting;
   text($('#banner-now'), tv.banner ? `Showing now: ${tv.banner}` : 'No message showing');
   $('#clear').disabled = !tv.banner;
-  renderStream();
 
   $('#game').hidden = !state.pin;
   $('#auto').checked = state.auto;
@@ -393,13 +380,6 @@ $('#banner-form').addEventListener('submit', event => {
   event.preventDefault();
   sendBanner($('#banner').value.trim(), event.target);
 });
-$('#stream-form').addEventListener('submit', event => {
-  event.preventDefault();
-  const { show } = state.tv.stream;
-  send('stream', { url: $('#stream-link').value.trim(), show: show === 'off' ? 'corner' : show }, event.target);
-});
-$('#show').addEventListener('change', event => send('stream', { show: event.target.value }, event.target));
-$('#stream-sound').addEventListener('change', event => send('stream', { sound: event.target.checked }, event.target));
 $('#clear').addEventListener('click', event => sendBanner('', event.target));
 $('#auto').addEventListener('change', event => send('auto', { on: event.target.checked }, event.target));
 $('#outside').addEventListener('change', event => send('outside', { on: event.target.checked }, event.target));

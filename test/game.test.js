@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { on, once } from 'node:events';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { WebSocket } from 'ws';
 import { Game } from '../game.js';
 import { numbers } from '../numbers.js';
 import { closest, deal, normalize, questions } from '../questions.js';
-import { avatars, creatures, lengths, memes, packs, parseNumber, picture } from '../public/rules.js';
+import { avatars, creatures, lengths, packs, parseNumber, picture } from '../public/rules.js';
 import { createGameServer } from '../server.js';
 
 // For one test, these are all the number questions there are. With none, 'All topics' has only word questions.
@@ -443,7 +443,7 @@ test('players get the photos, bots the sea creatures', () => {
   }
   for (const [i, avatar] of avatars.entries()) assert.equal(game.add(`Guest${i}`, avatar).avatar, avatar);
   for (let i = 0; i < 8; i++) assert.ok(creatures.includes(game.addBot().avatar));
-  for (const id of avatars) assert.match(id, /^(crunchy|meme)-[a-z-]+$/);
+  for (const id of avatars) assert.match(id, /^crunchy-[a-z-]+$/);
   assert.equal(new Set(avatars).size, avatars.length);
 });
 
@@ -707,8 +707,7 @@ test('the admin needs the key', { timeout: 5000 }, async t => {
   const state = await admin.read('admin');
   assert.equal(state.pin, null);
   assert.deepEqual(state.players, []);
-  assert.deepEqual(state.tv, { connected: false, casting: false, volume: 0.3, banner: '',
-    stream: { id: null, show: 'off', sound: false, problem: '' } });
+  assert.deepEqual(state.tv, { connected: false, casting: false, volume: 0.3, banner: '' });
 });
 
 test('the admin runs a game that also moves on by itself', { timeout: 5000 }, async t => {
@@ -889,27 +888,14 @@ test('outside, only the game page can be loaded', { timeout: 5000 }, async t => 
 
 test('only the known pictures can be loaded, in and out of the Wi-Fi', { timeout: 5000 }, async t => {
   const { url, outsideUrl, status } = await serveOutside(t);
-  const [meme] = Object.keys(memes);
-  const known = [...avatars.map(id => picture(id)), picture(meme, true)];
-  // The memes aren't in the repository, so stand in for any that aren't here.
-  for (const file of known) {
-    const path = new URL(`../public${file}`, import.meta.url);
-    const made = mkdirSync(new URL('.', path), { recursive: true });
-    try {
-      writeFileSync(path, 'x', { flag: 'wx' });
-      t.after(() => rmSync(path, { force: true }));
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-    }
-    if (made) t.after(() => rmSync(made, { recursive: true, force: true }));
-  }
+  const known = avatars.map(picture);
   for (const target of [url, outsideUrl]) {
     for (const file of known) assert.equal(await status(file, target), 200, file);
     const { headers } = await fetch(`http://${target}${known[0]}`);
     assert.equal(headers.get('content-type'), 'image/webp');
     assert.match(headers.get('cache-control'), /max-age=\d{4,}/);
     for (const path of ['/crunchy/', '/crunchy/crunchy-nobody.webp', '/crunchy/crunchy-sit-move.webp', '/crunchy/crunchy-sit.png',
-      `/crunchy/${meme}.webp`, '/memes/crunchy-sit.webp', '/memes/../server.js', '/crunchy/../crunchy/crunchy-sit.webp',
+      '/memes/crunchy-sit.webp', '/crunchy/../crunchy/crunchy-sit.webp',
       '/crunchy/%2e%2e%2fserver.js', '/crunchy/..%2f..%2fgame.js', '/crunchy//crunchy-sit.webp', '/crunchy/crunchy-sit.webp/../../../game.js',
       '/crunchy/crunchy-sit.webp%00', '/crunchy-sit.webp']) {
       assert.ok([400, 404].includes(await status(path, target)), path);

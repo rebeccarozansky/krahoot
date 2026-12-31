@@ -228,7 +228,6 @@ main > .profile fieldset { flex: 1; min-height: 0; }
 .choices { overflow-y: auto; overscroll-behavior: contain; height: 100%; margin-inline: -8px; padding: 4px 8px 24px; text-align: left; mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
 dialog .choices { height: calc(92svh - 348px); min-height: 170px; max-height: 420px; }
 .choices h2 { margin-bottom: 8px; font-size: 24px; }
-.choices > * + * { margin-top: 18px; }
 .avatar-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 10px; }
 .avatar-options label { position: relative; cursor: pointer; }
 .avatar-options input { position: absolute; opacity: 0; }
@@ -1038,15 +1037,6 @@ body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
 .tv .last-podium:not(.alone) .lasted { display: none; }
 .tv .last-podium .placement { display: none; }
 
-/* Beside the stream everything is drawn at three quarters: 25px is what still reads from the couch. */
-.with-stream :is(.question-info, mark, .gain, .gain small, .voted, .option small, .runners),
-.with-stream .answer .row-details > span, .with-stream .totals .row-details, .with-stream .team-panels .voted,
-.with-stream .answer .gain:nth-child(n) small,
-.with-stream .roster[data-size]:is([data-size='1'], [data-size='2'], [data-size='4'], [data-size='5'], [data-size='6'], [data-size='7'], [data-size='8']) .player-chip { font-size: 25px; }
-.with-stream .roster[data-size='2'] .player-chip { width: 120px; }
-.tv.with-stream .star .winner-name { font-size: max(25px, min(calc(var(--word) * 480px), 56px)); }
-.with-stream .steps .winner-name:nth-child(n) { font-size: max(25px, min(calc(var(--line) * 620px), calc(var(--word) * 390px), 60px)); }
-
 /* The message gets its own strip, so it doesn't cover the game. */
 #banner {
   position: fixed;
@@ -1066,29 +1056,9 @@ body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
 }
 .with-banner main { zoom: .8; margin-top: 180px; }
 
-/* No :has() in anything for the TV: most Chromecasts run Chrome 90, where one drops the whole rule.
-   LIVESTREAM (stream.js). In the corner the game moves over for it, so neither covers the other.
-   YouTube wants at least 200 by 200, and nothing on top of its player. */
-#stream { position: fixed; right: 0; bottom: 0; z-index: 8; background: black; }
-#stream iframe { display: block; border: none; }
-#stream.corner { width: 320px; height: 200px; }
-#stream.full { width: 100%; height: 720px; }
-.with-banner #stream.full { height: 576px; }
-/* The video has the TV busy enough: no confetti, no blinking, still pictures. Nothing moves behind a full screen. */
-/* Only pictures with their still behind them, in a style attribute: see avatar(). Crunchy has just the one. */
-.with-stream :is(.confetti, .photo[style] img[data-use=moving]) { display: none; }
-.with-stream .eyes { animation: none; }
-.stream-full main { visibility: hidden; }
-.stream-full main, .stream-full main :is(*, ::before, ::after) { animation: none; }
-.tv.with-stream { --screen: 960px; }
-.with-banner.with-stream { --screen: 768px; }
-.tv.with-stream main { width: calc(100% - 320px / .75); zoom: .75; }
-.with-banner.with-stream main { zoom: .75; margin-top: 192px; }
-.tv.with-stream :is(main > *:not(.confetti), .steps) { height: var(--screen); }
-.tv.with-stream .guest-panel { height: calc(var(--screen) - 316px); }
-.tv.with-stream .guest-panel .roster { height: calc(var(--screen) - 386px); }
+/* No :has() in anything for the TV: most Chromecasts run Chrome 90, where one drops the whole rule. */
 /* The names stay clear of the notice under them. */
-.tv .lobby-notice ~ .guest-panel .roster { height: calc(var(--screen, 720px) - 480px); }
+.tv .lobby-notice ~ .guest-panel .roster { height: 240px; }
 
 /* A screen that is redrawn because the admin changed something doesn't make its entrance again. */
 .still :not(.eyes) { animation: none; }

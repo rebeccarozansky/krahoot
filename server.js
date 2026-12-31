@@ -9,13 +9,13 @@ import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Game, check, RuleError } from './game.js';
 import { startGame } from './modes.js';
-import { avatars, memes, picture } from './public/rules.js';
+import { avatars, picture } from './public/rules.js';
 
 // The only pictures there are, so no path from a visitor reaches the disk.
-const pictures = new Set([...avatars.map(id => picture(id)), ...Object.keys(memes).map(id => picture(id, true))]);
+const pictures = new Set(avatars.map(picture));
 
 // All that people outside the Wi-Fi can do. Anything not listed here is refused.
-const outsideFiles = new Set(['/', '/index.html', '/style.css', '/main.js', '/views.js', '/music.js', '/rules.js', '/stream.js',
+const outsideFiles = new Set(['/', '/index.html', '/style.css', '/main.js', '/views.js', '/music.js', '/rules.js',
   '/order.js', '/order.css', '/match.js', '/match.css',
   '/avatars.svg', '/icon.svg', '/logo.svg', '/archivo.woff2', ...pictures]);
 const outsideActions = new Set(['lookup', 'join', 'resume', 'peek', 'answer', 'survey', 'leave']);
@@ -88,30 +88,6 @@ async function serve(req, res, rooms) {
   res.end(data);
 }
 
-// The 11-character id in a YouTube link. The TV only ever gets this, never an address someone typed.
-export function videoId(link) {
-  check(typeof link === 'string' && link.trim() && link.length <= 500, 'Paste a YouTube link.');
-  const text = link.trim();
-  const url = URL.parse(/^https?:/i.test(text) ? text : `https://${text}`);
-  const host = url?.hostname.replace(/^(www|m|music)\./, '');
-  check(['youtube.com', 'youtu.be', 'youtube-nocookie.com'].includes(host), 'Only YouTube links work here.');
-  const id = host === 'youtu.be' ? url.pathname.slice(1).replace(/\/$/, '')
-    : url.pathname.replace(/\/$/, '') === '/watch' ? url.searchParams.get('v')
-      : url.pathname.match(/^\/(?:live|embed|shorts)\/([^/]+)\/?$/)?.[1];
-  check(/^[\w-]{11}$/.test(id ?? ''), "That link isn't to one video. Open the stream on YouTube, tap Share and copy that link.");
-  return id;
-}
-
-// What the TV can report about the stream, as the host reads it.
-const streamProblems = {
-  refused: "YouTube won't play this one here. It is private or deleted, or its channel doesn't allow it on other pages. Use another link.",
-  offline: "The TV couldn't reach YouTube. Check its internet, then choose Corner or Full screen again.",
-  stuck: "The stream didn't play for a minute. It may not have started yet, or the internet is too slow. Try again later or use another link.",
-  ended: 'The stream has ended. Paste another link.',
-  player: "The TV couldn't play this stream. Choose Corner or Full screen to try again, or use another link.",
-  sound: "The TV won't play this stream with sound, so it is playing without.",
-};
-
 function publicOrigin(address) {
   if (!address) return null;
   if (URL.canParse(address) && new URL(address).protocol === 'https:') return new URL(address).origin;
@@ -143,9 +119,6 @@ class Tv {
   casting = false;
   volume = 0.3;
   banner = '';
-  // A YouTube video in the corner of the TV or over all of it. The TV gets it from YouTube, not from here.
-  stream = { id: null, show: 'off', sound: false };
-  streamProblem = '';
 
   constructor(address, publicUrl) {
     this.address = address;
@@ -161,30 +134,12 @@ class Tv {
   }
 
   publish() {
-    const extras = { now: Date.now(), banner: this.banner, volume: this.volume, stream: this.stream };
+    const extras = { now: Date.now(), banner: this.banner, volume: this.volume };
     for (const [socket, origin] of this.screens) {
       send(socket, this.room ? { ...this.room.view(), ...extras, tv: true, link: this.room.link }
         : { type: 'idle', ...extras, link: origin });
     }
     this.tellAdmins();
-  }
-
-  setStream({ url, show = this.stream.show, sound = this.stream.sound }) {
-    const id = url === undefined ? this.stream.id : videoId(url);
-    check(['off', 'corner', 'full'].includes(show), 'Choose Off, Corner or Full screen.');
-    check(typeof sound === 'boolean', 'Turn it on or off.');
-    check(id || show === 'off', 'Paste a YouTube link first.');
-    this.stream = { id, show, sound };
-    this.streamProblem = '';
-    this.publish();
-  }
-
-  // The TV has closed the window by itself, or turned its sound off.
-  streamFailed({ id, problem }) {
-    if (id !== this.stream.id || this.stream.show === 'off' || !Object.hasOwn(streamProblems, problem)) return;
-    this.stream = { ...this.stream, ...(problem === 'sound' ? { sound: false } : { show: 'off' }) };
-    this.streamProblem = streamProblems[problem];
-    this.publish();
   }
 
   // One message for everything that changed in the same go.
@@ -213,8 +168,7 @@ class Tv {
         const { id, name, avatar, bot, online, score, team, alive } = player;
         return { id, name, avatar, bot, online, score, team, alive, locked: room.game.isDone(player) };
       }),
-      tv: { connected: this.screens.size > 0, casting: this.casting, volume: this.volume, banner: this.banner,
-        stream: { ...this.stream, problem: this.streamProblem } },
+      tv: { connected: this.screens.size > 0, casting: this.casting, volume: this.volume, banner: this.banner },
       refused: room?.game.refused ?? [],
       outside: this.outside,
       home: this.address(),
@@ -695,7 +649,6 @@ function runAdmin(rooms, tv, msg, origin) {
       check(typeof msg.text === 'string' && msg.text.trim().length <= 80, 'Use at most 80 characters.');
       tv.banner = msg.text.trim();
       return tv.publish();
-    case 'stream': return tv.setStream(msg);
     case 'outside':
       check(tv.outside !== null, 'Joining from outside is not set up.');
       check(typeof msg.on === 'boolean', 'Turn it on or off.');
@@ -857,7 +810,6 @@ export function createGameServer() {
           tv.room?.publish();
           return;
         }
-        if (msg.type === 'stream' && tv.screens.has(socket)) return tv.streamFailed(msg);
         if (msg.type === 'admin') {
           if (msg.do !== undefined) {
             check(tv.admins.has(socket), 'Open the admin link first.');

@@ -1,7 +1,6 @@
 import * as ui from './views.js';
 import * as order from './order.js';
 import { Sounds } from './music.js';
-import { showStream } from './stream.js';
 import * as match from './match.js';
 import { avatars, clock, durations, packs, parseNumber } from './rules.js';
 
@@ -18,7 +17,7 @@ const tv = params.has('tv');
 const settings = { mode: 'classic', length: 10, seconds: durations[1], pack: packs[0] };
 // Random, so that a party isn't forty of the same cat.
 const draft = { name: '', avatar: avatars[Math.floor(Math.random() * avatars.length)] };
-let game, shown, idleLink, socket, pendingPin = invite, joinPin, noticeTimer, deadline, navigation, retry, second, hadTv = false, streamHeard = false;
+let game, shown, idleLink, socket, pendingPin = invite, joinPin, noticeTimer, deadline, navigation, retry, second, hadTv = false;
 // What this phone sent, or is about to, until the server says it has it: the answers of the survey, and a choice.
 let secret, picked, reconnected;
 const surveyKey = 'krahoot-survey';
@@ -77,7 +76,7 @@ function showNavigation(screen) {
 
 // One place makes sound, so twenty phones don't play it out of step: the TV, or the host if there is no TV.
 function quieten() {
-  sounds.muted = tv ? streamHeard : (game ? hadTv || !(game.host || game.solo) : !!joinPin);
+  sounds.muted = !tv && (game ? hadTv || !(game.host || game.solo) : !!joinPin);
   $('[data-action="sound"]').hidden = !window.AudioContext || sounds.quiet;
 }
 
@@ -523,9 +522,6 @@ function connect() {
       const layout = document.body.className;
       sounds.volume = msg.volume;
       showBanner(msg.banner);
-      streamHeard = msg.stream.sound && msg.stream.show !== 'off';
-      quieten();
-      showStream(msg.stream, msg.volume, (id, problem) => send('stream', { id, problem }));
       // There is more or less room for the names now.
       if (document.body.className !== layout) ui.fitRoster();
     }
@@ -629,7 +625,7 @@ document.addEventListener('change', event => {
   if (event.target.name === 'avatar') {
     draft.avatar = event.target.value;
     // The host's dialog has none.
-    if ($('.preview')) $('.preview').innerHTML = ui.avatar(draft.avatar, 'moving');
+    if ($('.preview')) $('.preview').innerHTML = ui.avatar(draft.avatar);
   }
   if (event.target.form?.id !== 'settings') return;
   const { name, value } = event.target;

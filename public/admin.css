@@ -171,11 +171,7 @@ legend { position: absolute; clip-path: inset(50%); }
 #modes b { display: block; font-size: 20px; font-weight: 850; line-height: 1.15; }
 #modes small { color: var(--muted); font-size: 15px; }
 [type=radio] { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--strong); }
-#show { display: flex; gap: 8px; }
-#show label { flex: auto; display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; }
-#show label:has(:disabled) { opacity: .45; cursor: not-allowed; }
-#stream-now { overflow-wrap: anywhere; }
-#stream-now:not(.error), #why, #points-note { color: var(--muted); }
+#why, #points-note { color: var(--muted); }
 #why { text-align: center; }
 #why:empty { display: none; }
 #teams { margin-top: 4px; }

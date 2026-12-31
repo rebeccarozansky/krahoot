@@ -1,5 +1,3 @@
 node_modules/
 .DS_Store
 npm-debug.log*
-# Other people's clips. deploy.sh still copies them to the Pi.
-public/memes/
