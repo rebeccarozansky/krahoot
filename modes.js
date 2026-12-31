@@ -1,4 +1,5 @@
 import { Game, check, identity } from './game.js';
+import { OrderGame } from './order-game.js';
 import { draw, shuffle } from './questions.js';
 import { durations, lengths } from './public/rules.js';
 import { statements } from './statements.js';
@@ -435,7 +436,7 @@ export class LastGame extends ChoiceGame {
   }
 }
 
-const games = { classic: Game, room: RoomGame, teams: TeamGame, last: LastGame };
+const games = { classic: Game, room: RoomGame, teams: TeamGame, last: LastGame, order: OrderGame };
 
 // Another game for the people in this one. If it can't start, the one they have stays as it is.
 export function startGame(game, { mode = 'classic', length, seconds, pack }, now) {

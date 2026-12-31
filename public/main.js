@@ -1,4 +1,5 @@
 import * as ui from './views.js';
+import * as order from './order.js';
 import { Sounds } from './music.js';
 import { showStream } from './stream.js';
 import { avatars, durations, packs, parseNumber } from './rules.js';
@@ -106,6 +107,7 @@ function updateClock() {
   timer.classList.toggle('hurry', left <= 5000);
   // Better half a survey than none.
   if (left < 1500 && game.draft && !game.draft.done) finishSurvey();
+  if (left < 1500) lockOrder();
 }
 
 // The person running the game can put a message on the TV. The rest of the screen moves down for it.
@@ -167,6 +169,7 @@ function repaint() {
 
 // Adds what this phone knows and the server doesn't yet.
 function recall(state) {
+  order.recall(state);
   if (state.phase === 'survey' && state.me) {
     // With who they are: someone else can take over this phone in the middle of it.
     const key = `${state.pin}/${state.turn}/${state.me.id}`;
@@ -194,6 +197,21 @@ function sendChoice() {
   if (socket.readyState !== WebSocket.OPEN) return;
   send('answer', { turn: sent.turn, choice: sent.choice });
   setTimeout(() => { if (picked === sent) wake(); }, 4000);
+}
+
+// Put it in order: what is there so far, even if the time ran out before all four were.
+function lockOrder() {
+  if (!order.lock(game)) return;
+  sounds.play('locked');
+  repaint();
+  sendOrder();
+}
+
+function sendOrder() {
+  if (socket.readyState !== WebSocket.OPEN) return;
+  const { turn } = game;
+  send('answer', { turn, order: order.places() });
+  setTimeout(() => { if (game?.turn === turn && order.unheard(game)) wake(); }, 4000);
 }
 
 function sendSurvey() {
@@ -265,6 +283,7 @@ function update(next) {
   seat = null;
   if (reconnected && picked) sendChoice();
   if (reconnected && secret?.done && !game.me.surveyed) sendSurvey();
+  if (reconnected && order.unheard(game)) sendOrder();
   reconnected = false;
   hadTv ||= !!game.onTv;
   quieten();
@@ -333,6 +352,11 @@ function reportError({ action, message }) {
   }
   // A second tap on an answer that already counted.
   if (action === 'answer' && (game?.me?.answer || game?.me?.pick)) return;
+  if (action === 'answer' && game?.mode === 'order') {
+    // Refused, or it had counted already.
+    if (!order.unlock(game)) return;
+    repaint();
+  }
   if (action === 'answer' && picked) {
     game.me.choice = picked.before;
     picked = null;
@@ -600,6 +624,10 @@ document.addEventListener('click', async event => {
       notice('Connecting to the TV. This can take half a minute.');
       break;
     case 'vote': vote(Number(button.dataset.choice)); break;
+    case 'place':
+      if (order.place(game, Number(button.dataset.item))) repaint();
+      break;
+    case 'lockOrder': lockOrder(); break;
     case 'yes': case 'no': answerSurvey(action === 'yes'); break;
     case 'skip': answerSurvey(null); break;
     case 'previous': moveSurvey(-1); break;

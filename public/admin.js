@@ -8,6 +8,7 @@ const games = {
   room: { about: 'Everyone answers about themselves in secret, then guesses the averages.', uses: ['length', 'seconds'], needs: 3 },
   teams: { about: 'Up to four teams. The answer most of a team picks is its answer.', uses: ['length', 'seconds'], needs: 2 },
   last: { about: 'True or false. One wrong answer and you are out.', uses: [], needs: 2 },
+  order: { about: 'Four things to put in order, like oldest to newest.', uses: ['length', 'seconds'], needs: 1 },
 };
 const rows = new Map();
 // Where each command was last used, so that a failure is shown there.
