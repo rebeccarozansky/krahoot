@@ -49,33 +49,12 @@ export const survey = [
     ],
   },
   {
-    id: 'miles', kind: 'number', unit: 'miles', min: 0, max: 12_000, bot: [0, 60],
-    prompt: 'About how many miles did you travel to get to this party?',
-    stats: [
-      { of: 'highest', prompt: 'How many miles did the farthest traveler come to get to this party?', unit: 'miles' },
-      { of: 'total', prompt: 'How many miles did everyone here travel to this party, added together?', unit: 'miles' },
-    ],
-  },
-  {
-    id: 'sleep', kind: 'number', unit: 'hours', min: 0, max: 24, bot: [4, 10],
-    prompt: 'How many hours did you sleep last night?',
-    stats: [
-      { of: 'average', prompt: 'How many hours did the average person here sleep last night?', unit: 'hours' },
-      { of: 'lowest', prompt: 'How many hours did this room\'s shortest sleeper get last night?', unit: 'hours' },
-    ],
-  },
-  {
     id: 'siblings', kind: 'number', unit: 'siblings', min: 0, max: 25, bot: [0, 5],
     prompt: 'How many siblings do you have, counting half and step?',
     stats: [
       { of: 'highest', prompt: 'How many siblings does the person here with the most have?', unit: 'siblings' },
       { of: 'total', prompt: 'How many siblings do people in this room have, added together?', unit: 'siblings' },
     ],
-  },
-  {
-    id: 'left-handed', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.11,
-    prompt: 'Do you write with your left hand?',
-    stats: [{ of: 'yes', prompt: 'How many people in this room write with their left hand?', unit: people }],
   },
   {
     id: 'bone', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.4,
@@ -93,14 +72,6 @@ export const survey = [
     stats: [{ of: 'yes', prompt: 'How many people in this room have met someone famous?', unit: people }],
   },
   {
-    id: 'unread', kind: 'number', unit: 'emails', min: 0, max: 999_999, bot: [0, 9_000],
-    prompt: 'How many unread emails do you have?',
-    stats: [
-      { of: 'highest', prompt: 'How many unread emails does this room\'s fullest inbox have?', unit: 'emails' },
-      { of: 'total', prompt: 'How many unread emails does this whole room have, added together?', unit: 'emails' },
-    ],
-  },
-  {
     id: 'pets', kind: 'number', unit: 'pets', min: 0, max: 100, bot: [0, 4],
     prompt: 'How many pets live in your home?',
     stats: [
@@ -109,35 +80,9 @@ export const survey = [
     ],
   },
   {
-    id: 'photos', kind: 'number', unit: 'photos', min: 0, max: 999_999, bot: [100, 30000],
-    prompt: 'About how many photos are on your phone?',
-    stats: [
-      { of: 'average', prompt: 'How many photos are on the average phone in this room?', unit: 'photos' },
-      { of: 'highest', prompt: 'How many photos are on the fullest phone in this room?', unit: 'photos' },
-    ],
-  },
-  {
-    id: 'nc-years', kind: 'number', unit: 'years', min: 0, max: 110, bot: [0, 60],
-    prompt: 'How many years have you lived in North Carolina?',
-    stats: [
-      { of: 'average', prompt: 'How many years has the average person here lived in North Carolina?', unit: 'years' },
-      { of: 'total', prompt: 'How many years have we all lived in North Carolina, added together?', unit: 'years' },
-    ],
-  },
-  {
-    id: 'tongue', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.7,
-    prompt: 'Can you roll your tongue into a tube?',
-    stats: [{ of: 'yes', prompt: 'How many people in this room can roll their tongue into a tube?', unit: people }],
-  },
-  {
     id: 'bear', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.4,
     prompt: 'Have you ever seen a bear in the wild?',
     stats: [{ of: 'yes', prompt: 'How many people in this room have seen a bear in the wild?', unit: people }],
-  },
-  {
-    id: 'horse', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.6,
-    prompt: 'Have you ever ridden a horse?',
-    stats: [{ of: 'yes', prompt: 'How many people in this room have ridden a horse?', unit: people }],
   },
   {
     id: 'resolution', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.4,
