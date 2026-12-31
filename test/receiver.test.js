@@ -6,7 +6,8 @@ function page(t, userAgent) {
   const scripts = [], added = [], loads = [], started = [];
   const context = {
     addEventListener: (type, ready) => { context.ready = ready; },
-    getPlayerManager: () => ({ load: request => { loads.push(request); return Promise.reject(new Error('no')); } }),
+    state: 'PLAYING', time: 100,
+    getPlayerManager: () => ({ getPlayerState: () => context.state, getCurrentTimeSec: () => context.time, load: request => { loads.push(request); return Promise.reject(new Error('no')); } }),
     start: options => started.push(options),
   };
   const globals = {
@@ -23,7 +24,7 @@ function page(t, userAgent) {
   const framework = {
     CastReceiverContext: { getInstance: () => context },
     CastReceiverOptions: class {},
-    messages: { LoadRequestData: class {}, MediaInformation: class {}, StreamType: { NONE: 'NONE' } },
+    messages: { LoadRequestData: class {}, MediaInformation: class {}, StreamType: { BUFFERED: 'BUFFERED' }, PlayerState: { PLAYING: 'PLAYING' } },
     system: { EventType: { READY: 'ready' } },
   };
   return { scripts, added, loads, started, context, framework };
@@ -49,8 +50,16 @@ test('only a Chromecast is asked to stay open, and nothing breaks if that fails'
   assert.deepEqual(tv.added.map(node => node.tag), ['cast-media-player']);
   tv.context.ready();
   t.mock.timers.tick(240000);
+  assert.equal(tv.loads.length, 1);
+  // Almost over.
+  tv.context.time = 1760;
+  t.mock.timers.tick(20000);
   assert.equal(tv.loads.length, 2);
-  assert.match(tv.loads[0].media.contentType, /^image\//);
-  // A picture that doesn't load is no unhandled rejection either.
+  // The TV paused it.
+  tv.context.time = 0;
+  tv.context.state = 'PAUSED';
+  t.mock.timers.tick(20000);
+  assert.equal(tv.loads.length, 3);
+  // A video that doesn't load is no unhandled rejection either.
   await new Promise(setImmediate);
 });

@@ -48,7 +48,7 @@ const fonts = {
 };
 const mime = {
   html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript',
-  svg: 'image/svg+xml', woff2: 'font/woff2', webp: 'image/webp',
+  svg: 'image/svg+xml', woff2: 'font/woff2', webp: 'image/webp', mp4: 'video/mp4',
 };
 
 function joinOrigin(origin) {
@@ -76,7 +76,7 @@ async function serve(req, res, rooms) {
     return;
   }
   const file = path === '/' ? '/index.html' : path === '/admin' ? '/admin.html' : path;
-  if (!Object.hasOwn(fonts, file) && !pictures.has(file) && !/^\/[\w-]+\.(css|js|html|svg)$/.test(file)) {
+  if (!Object.hasOwn(fonts, file) && !pictures.has(file) && !/^\/[\w-]+\.(css|js|html|svg|mp4)$/.test(file)) {
     res.writeHead(404).end('Not found');
     return;
   }
