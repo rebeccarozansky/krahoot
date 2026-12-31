@@ -1,4 +1,5 @@
 import { avatars, creatures, crunchy, durations, formatNumber, has, lengths, memes, modes, nameLimit, packs, parseNumber, picture, placePoints, tiers } from './rules.js';
+import * as order from './order.js';
 
 const paths = {
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.4 9a2.7 2.7 0 1 1 4.2 2.25Q12 12 12 13.7M12 17h.01"/>',
@@ -21,7 +22,7 @@ export const icon = (name, size = 22) => `<svg width="${size}" height="${size}" 
 export const escapeText = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 
-const score = points => points.toLocaleString('en-US');
+export const score = points => points.toLocaleString('en-US');
 const formatPin = pin => `${pin.slice(0, 3)} ${pin.slice(3)}`;
 // An address too long for its line breaks after a dot.
 const address = link => escapeText(new URL(link).host).replaceAll('.', '.<wbr>');
@@ -54,7 +55,7 @@ export function replaceMissing(img) {
 // Sizes for text that fills its block: --fit from the amount of text, --word from the longest word, --line for all of it
 // on one line (M and W are wide).
 const width = text => text.length + (text.match(/[mw]/gi)?.length ?? 0) * .45;
-const fit = text => `--fit:${(1 / Math.sqrt(Math.max(text.length, 5))).toFixed(3)};--word:${
+export const fit = text => `--fit:${(1 / Math.sqrt(Math.max(text.length, 5))).toFixed(3)};--word:${
   (1 / Math.max(4, ...text.split(/[\s-]+/).map(width))).toFixed(3)};--line:${(1 / Math.max(4, width(text))).toFixed(3)}`;
 
 // The o's of the logo. Every step of the scale has a pair, looking its own way.
@@ -185,6 +186,7 @@ const modeLines = {
   room: 'How well do you know everyone here?',
   teams: 'Each team votes on its answer',
   last: 'One wrong answer and you are out',
+  order: 'Oldest to newest, smallest to biggest',
 };
 
 const modeChoice = chosen => `<fieldset class="modes">
@@ -194,7 +196,7 @@ const modeChoice = chosen => `<fieldset class="modes">
       <span><b>${label}</b> ${modeLines[mode]}</span></label>`).join('')}
   </fieldset>`;
 
-const fewest = { classic: 1, room: 3, teams: 2, last: 2 };
+const fewest = { classic: 1, room: 3, teams: 2, last: 2, order: 1 };
 
 // Why the chosen game can't start yet, or nothing.
 export function missingPlayers(s, mode) {
@@ -246,7 +248,7 @@ const rarityScale = double => scale('Points per rarity', tiers.map(tier => [tier
 
 const suffixes = { one: 'st', two: 'nd', few: 'rd', other: 'th' };
 const ordinals = new Intl.PluralRules('en', { type: 'ordinal' });
-const ordinal = n => `${n}${suffixes[ordinals.select(n)]}`;
+export const ordinal = n => `${n}${suffixes[ordinals.select(n)]}`;
 
 // Number questions: the same steps, for places. The lowest one is everybody from fifth down.
 const placeScale = double => scale('Points per place', [
@@ -264,7 +266,7 @@ export function reading(text, unit) {
   return value === undefined ? 'Type just a number, like 2.5 million' : `${formatNumber(value)} ${unit}`;
 }
 
-const doubled = s => s.double ? '<mark>Double points</mark> ' : '';
+export const doubled = s => s.double ? '<mark>Double points</mark> ' : '';
 
 function answerArea(s) {
   if (!s.me) return '<p class="muted waiting">Waiting for answers on player devices</p>';
@@ -290,11 +292,11 @@ function answerArea(s) {
   </form>`;
 }
 
-const plural = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-const lateLine = s => s.tv ? `<p class="late">Join at <b>${address(s.link)}</b><br>with PIN <b>${formatPin(s.pin)}</b></p>` : '';
-const timer = s => `<span id="timer" role="timer" aria-label="Seconds remaining"><b>${s.seconds}</b></span>`;
-const endButton = s => s.host ? button('reveal', 'End question', 'tool') : '';
-const meLine = (s, text) => s.me ? `<div class="my-score">${avatar(s.me.avatar)} ${name(s.me)} <b>${text}</b></div>` : '';
+export const plural = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+export const lateLine = s => s.tv ? `<p class="late">Join at <b>${address(s.link)}</b><br>with PIN <b>${formatPin(s.pin)}</b></p>` : '';
+export const timer = s => `<span id="timer" role="timer" aria-label="Seconds remaining"><b>${s.seconds}</b></span>`;
+export const endButton = s => s.host ? button('reveal', 'End question', 'tool') : '';
+export const meLine = (s, text) => s.me ? `<div class="my-score">${avatar(s.me.avatar)} ${name(s.me)} <b>${text}</b></div>` : '';
 
 export const surveyRange = ({ min, max }) => `Enter a number from ${formatNumber(min)} to ${formatNumber(max)}`;
 
@@ -407,7 +409,7 @@ function teamResults(s) {
   </section>`;
 }
 
-const proceed = (s, last, next = 'question') => `${s.host ? button('next', last ? 'Show podium' : `Next ${next}`, 'button primary proceed') : ''}
+export const proceed = (s, last, next = 'question') => `${s.host ? button('next', last ? 'Show podium' : `Next ${next}`, 'button primary proceed') : ''}
   ${s.auto ? `<p class="waiting">${last ? 'The podium' : `The next ${next}`} is coming</p>` : s.host ? '' : '<p class="waiting">Waiting for the host</p>'}`;
 
 const standing = alive => `<strong>${alive}</strong> <span>still in</span>`;
@@ -473,6 +475,7 @@ function lastResults(s) {
 export function question(s) {
   if (s.mode === 'teams') return teamQuestion(s);
   if (s.mode === 'last') return lastQuestion(s);
+  if (s.mode === 'order') return order.question(s);
   return `<section class="round q${s.number % 3}${s.unit ? ' numbers' : ''}">
     <div class="question-info">
       <b>Question ${s.number} of ${s.rounds}</b>
@@ -508,14 +511,14 @@ export function updateRound(s) {
   }
 }
 
-function board(kind, title, rows, empty) {
+export function board(kind, title, rows, empty) {
   return `<section class="board ${kind}">
     <h2>${title}</h2>
     ${rows.length ? `<ol class="${rows.length > 3 ? 'many' : ''}">${rows.join('')}</ol>` : `<p class="no-answers">${eyes()}${empty}</p>`}
   </section>`;
 }
 
-const scoreRow = (p, i, s) => `
+export const scoreRow = (p, i, s) => `
   <li class="row ${p.id === s.me?.id ? 'you' : ''}">
     <span class="rank">${i + 1}</span>${avatar(p.avatar)}
     <div class="row-details"><span>${name(p)}</span></div>
@@ -547,6 +550,7 @@ function resultNote(s) {
 export function results(s) {
   if (s.mode === 'teams') return teamResults(s);
   if (s.mode === 'last') return lastResults(s);
+  if (s.mode === 'order') return order.results(s);
   const last = s.number === s.rounds;
   return `<section class="results${s.unit ? ' numbers' : ''}">
     ${s.me ? resultNote(s) : ''}
@@ -635,10 +639,11 @@ export function help() {
   return `<h2 id="dialog-title">How to play</h2>
     <div class="instructions">
       <p><b>Get together.</b> Scan the QR code on the TV, or type in the game PIN.</p>
-      <p>The host picks one of four games.</p>
+      <p>The host picks the game.</p>
       <p><b>${modes.room}.</b> Answer a short secret survey about yourself, then guess the numbers for everyone here, like the average age. Only totals are shown.</p>
       <p><b>${modes.teams}.</b> You're put in a team. Everyone votes on the same question, and your team's top pick is its answer. Later questions are worth more.</p>
       <p><b>${modes.last}.</b> True or false? One wrong answer and you're out, but you can keep playing for fun. The last player left wins.</p>
+      <p><b>${modes.order}.</b> Tap four things in order, first to last. You get 250 points for each one in the right place, and up to 200 more for speed if all four are.</p>
       <p><b>${modes.classic}.</b> The rarer your answer, the more it's worth. Here is how that one works:</p>
       <p><b>Type a rare answer.</b> Everyone gets the same prompt, like "Name something that beeps." The rarer your answer, the more it's worth. If it's not on the list, try another.</p>
       <p><b>Be the only one.</b> Say the same as someone else and you split the points.</p>

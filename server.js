@@ -16,6 +16,7 @@ const pictures = new Set([...avatars.map(id => picture(id)), ...Object.keys(meme
 
 // All that people outside the Wi-Fi can do. Anything not listed here is refused.
 const outsideFiles = new Set(['/', '/index.html', '/style.css', '/main.js', '/views.js', '/music.js', '/rules.js', '/stream.js',
+  '/order.js', '/order.css',
   '/avatars.svg', '/icon.svg', '/logo.svg', '/archivo.woff2', ...pictures]);
 const outsideActions = new Set(['lookup', 'join', 'resume', 'peek', 'answer', 'survey', 'leave']);
 
