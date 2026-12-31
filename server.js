@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Game, check, RuleError } from './game.js';
@@ -79,11 +80,17 @@ async function serve(req, res, rooms) {
     res.writeHead(404).end('Not found');
     return;
   }
-  const data = await readFile(new URL(fonts[file] ?? `./public${file}`, import.meta.url));
+  let data = await readFile(new URL(fonts[file] ?? `./public${file}`, import.meta.url));
+  // Pictures and fonts are packed already.
+  const text = /\.(css|js|html|svg)$/.test(file);
+  const packed = text && /\bgzip\b/.test(req.headers['accept-encoding']);
+  if (packed) data = await promisify(gzip)(data);
   res.writeHead(200, {
+    ...text && { Vary: 'Accept-Encoding' },
+    ...packed && { 'Content-Encoding': 'gzip' },
     'Content-Type': mime[file.split('.').pop()],
-    // A hundred phones show the same pictures all night.
-    'Cache-Control': pictures.has(file) ? 'public, max-age=86400' : 'no-cache',
+    // A hundred phones show the same pictures and font all night.
+    'Cache-Control': pictures.has(file) || Object.hasOwn(fonts, file) ? 'public, max-age=86400' : 'no-cache',
   });
   res.end(data);
 }

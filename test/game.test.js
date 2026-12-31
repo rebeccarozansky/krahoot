@@ -903,6 +903,17 @@ test('only the known pictures can be loaded, in and out of the Wi-Fi', { timeout
   }
 });
 
+test('text is packed for phones that can unpack it, and stays the same', { timeout: 5000 }, async t => {
+  const { outsideUrl } = await serveOutside(t);
+  const get = async encoding => {
+    const res = await fetch(`http://${outsideUrl}/style.css`, { headers: { 'Accept-Encoding': encoding } });
+    return [res.headers.get('content-encoding'), await res.text()];
+  };
+  const [plain, packed] = [await get('identity'), await get('gzip')];
+  assert.deepEqual([plain[0], packed[0]], [null, 'gzip']);
+  assert.equal(packed[1], plain[1]);
+});
+
 test('outside, people can play but not run anything', { timeout: 5000 }, async t => {
   useNumbers(t);
   const { connect, outsider, host, pin, token } = await serveOutside(t);
