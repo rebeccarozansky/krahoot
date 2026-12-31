@@ -2,6 +2,7 @@
 
   cast.py http://192.168.1.5:4317/?tv    put the page on the TV
   cast.py --if-idle http://...            the same, unless something else is on
+  cast.py --if-gone http://...            the same, unless something else or DashCast itself is on
   cast.py --list                         show what is on the Wi-Fi, without touching it
   cast.py --stop                         take the page off the TV
 
@@ -39,7 +40,7 @@ def is_free(cast):
     return cast.app_id in (None, APP_BACKDROP, APP_DASHCAST)
 
 
-def main(arg, only_if_idle=False):
+def main(arg, only_if=None):
     casts, browser = pychromecast.get_chromecasts(timeout=10)
     try:
         if arg == "--list":
@@ -54,8 +55,11 @@ def main(arg, only_if_idle=False):
             if cast.app_id == APP_DASHCAST:  # leave anything else that is playing alone
                 cast.quit_app()
             return
-        if only_if_idle and not is_free(cast):
+        if only_if and not is_free(cast):
             sys.exit(f"{cast.name} is showing something else.")
+        if only_if == "--if-gone" and cast.app_id == APP_DASHCAST:
+            # Our page may be loading or reconnecting, and starting DashCast again would kill it.
+            sys.exit(f"{cast.name} is still opening the game.")
         if cast.app_id == APP_DASHCAST:
             # Still "running" but replaced by our page, so it would ignore a new address. Start it afresh.
             cast.quit_app()
@@ -76,9 +80,7 @@ def main(arg, only_if_idle=False):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if_idle = args[:1] == ["--if-idle"]
-    if if_idle:
-        args = args[1:]
+    only_if = args.pop(0) if args[:1] in (["--if-idle"], ["--if-gone"]) else None
     if len(args) != 1 or not args[0].startswith(("http://", "https://", "--list", "--stop")):
         sys.exit(__doc__)
-    main(args[0], if_idle)
+    main(args[0], only_if)

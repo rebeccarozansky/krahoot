@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { on, once } from 'node:events';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { Game } from '../game.js';
 import { numbers } from '../numbers.js';
@@ -683,6 +686,129 @@ test('a lost TV is tried again until the game ends or the admin takes it off', {
     t.mock.timers.tick(60000);
     await quiet();
   }
+});
+
+test('a TV that may be reconnecting is only started afresh after a while', { timeout: 10000 }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'krahoot-'));
+  const log = join(dir, 'log');
+  const python = join(dir, 'python');
+  writeFileSync(log, '');
+  // Stands in for cast.py: the page is still there, so --if-gone fails. Anything else starts it.
+  writeFileSync(python, `#!/bin/sh\necho "$2" >> "${log}"\n[ "$2" != --if-gone ]\n`, { mode: 0o755 });
+  Object.assign(process.env, { ADMIN_KEY: 'secret', CAST_PYTHON: python });
+  t.after(() => {
+    delete process.env.ADMIN_KEY;
+    delete process.env.CAST_PYTHON;
+    rmSync(dir, { recursive: true });
+  });
+  t.mock.method(console, 'error', () => {});
+  // Real time, or an hour goes by while the script starts.
+  const { setTimeout: later } = globalThis;
+  const sleep = ms => new Promise(resolve => later(resolve, ms));
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const { connect } = await serve(t);
+  const admin = await connect();
+  admin.send('admin', { key: 'secret' });
+  admin.send('admin', { do: 'create' });
+  const attempts = () => readFileSync(log, 'utf8').trim().split('\n').map(line => line.startsWith('http') ? 'now' : line);
+  // Until we stop waiting for the page. Only somebody who pressed the button hears that it didn't open.
+  const finish = async type => {
+    await admin.read('admin', s => s.tv.casting);
+    let done = false;
+    const over = admin.read(type, s => type === 'error' || !s.tv.casting).then(() => { done = true; });
+    while (!done) {
+      t.mock.timers.tick(1000);
+      await sleep(10);
+    }
+    await over;
+  };
+  admin.send('admin', { do: 'cast' });
+  await finish('error');
+  // The page was only slow.
+  const tv = await connect();
+  tv.send('tv');
+  await admin.read('admin', s => s.tv.connected);
+  tv.socket.terminate();
+  await admin.read('admin', s => !s.tv.connected);
+  t.mock.timers.tick(5000);
+  for (let i = 0; i < 2; i++) {
+    await admin.read('admin', s => s.tv.casting);
+    await admin.read('admin', s => !s.tv.casting);
+    await new Promise(setImmediate);
+    t.mock.timers.tick(30000);
+  }
+  await finish('admin');
+  assert.deepEqual(attempts(), ['now', '--if-gone', '--if-gone', '--if-idle']);
+  // The admin doesn't have to wait.
+  admin.send('admin', { do: 'cast' });
+  await finish('error');
+  assert.equal(attempts().at(-1), 'now');
+  // A page that comes back while we are still looking for the TV is left alone.
+  writeFileSync(python, '#!/bin/sh\nexec sleep 60\n');
+  const [before, after] = await Promise.all([connect(), connect()]);
+  before.send('tv');
+  await admin.read('admin', s => s.tv.connected);
+  before.socket.terminate();
+  await admin.read('admin', s => !s.tv.connected);
+  t.mock.timers.tick(5000);
+  await admin.read('admin', s => s.tv.casting);
+  after.send('tv');
+  await admin.read('admin', s => s.tv.connected && !s.tv.casting);
+  // Or it would be put back once more after the test.
+  process.env.CAST_PYTHON = '/usr/bin/false';
+  admin.send('admin', { do: 'uncast' });
+  await admin.read('error');
+});
+
+test('the TV hears something regularly, so that it can tell when its connection is dead', { timeout: 5000 }, async t => {
+  const intervals = t.mock.method(globalThis, 'setInterval', () => {});
+  const { connect } = await serve(t);
+  const tv = await connect();
+  tv.send('tv');
+  await tv.read('idle');
+  for (const { arguments: [beat, every] } of intervals.mock.calls) if (every === 12000) beat();
+  await tv.read('alive');
+});
+
+test('cast.py leaves a running DashCast alone with --if-gone', t => {
+  // pychromecast is only on the Pi.
+  const script = `
+import runpy, sys, types
+from unittest.mock import MagicMock
+app, option = sys.argv[1:]
+cast = MagicMock(cast_type="cast", app_id=app)
+cast.name = "TV"
+cast.status.is_stand_by = False
+package = MagicMock(PyChromecastError=OSError)
+package.get_chromecasts.return_value = ([cast], MagicMock())
+dash = MagicMock()
+sys.modules.update({
+    "pychromecast": package,
+    "pychromecast.config": types.SimpleNamespace(APP_BACKDROP="backdrop", APP_DASHCAST="dashcast"),
+    "pychromecast.controllers.dashcast": dash,
+    "pychromecast.controllers": MagicMock(),
+})
+sys.modules["time"] = MagicMock()
+sys.argv = ["cast.py"] + [a for a in [option, "http://pi/?tv"] if a]
+try:
+    runpy.run_path("pi/cast.py", run_name="__main__")
+except SystemExit:
+    pass
+print(cast.quit_app.called, dash.DashCastController().load_url.called)
+`;
+  const run = (app, option) => {
+    const { error, stdout, stderr } = spawnSync('python3', ['-c', script, app, option], { encoding: 'utf8' });
+    if (error?.code === 'ENOENT') return t.skip('no python3');
+    assert.equal(stderr, '');
+    return stdout.trim();
+  };
+  if (run('dashcast', '--if-gone') === undefined) return;
+  assert.equal(run('dashcast', '--if-gone'), 'False False');
+  assert.equal(run('backdrop', '--if-gone'), 'False True');
+  assert.equal(run('youtube', '--if-gone'), 'False False');
+  assert.equal(run('dashcast', '--if-idle'), 'True True');
+  assert.equal(run('youtube', '--if-idle'), 'False False');
+  assert.equal(run('dashcast', ''), 'True True');
 });
 
 test('the admin needs the key', { timeout: 5000 }, async t => {

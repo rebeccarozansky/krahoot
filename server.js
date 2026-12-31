@@ -115,6 +115,9 @@ function send(socket, message) {
   socket.send(JSON.stringify(message));
 }
 
+// How long the TV's page gets to load or reconnect by itself before it is started afresh.
+const tvPatience = 60000;
+
 // The shared screen. It shows one room at a time, or how to join when there is none.
 class Tv {
   screens = new Map();
@@ -183,14 +186,14 @@ class Tv {
   }
 
   // Runs pi/cast.py. The last line it prints on failure is written for the host.
-  async runCast(...args) {
+  async runCast(args, signal) {
     check(process.env.CAST_PYTHON, 'Casting is not set up. Open this address with ?tv on the TV instead.');
     check(!this.casting, 'Still connecting to the TV. Try again in a moment.');
     this.casting = true;
     this.tellAdmins();
     const script = fileURLToPath(new URL('./pi/cast.py', import.meta.url));
     try {
-      await promisify(execFile)(process.env.CAST_PYTHON, [script, ...args], { timeout: 60000 });
+      await promisify(execFile)(process.env.CAST_PYTHON, [script, ...args], { timeout: 60000, signal });
       // Give the page time to connect here, or to go away.
       await new Promise(resolve => setTimeout(resolve, 10000));
     } catch (error) {
@@ -205,17 +208,21 @@ class Tv {
   // Opens /?tv on the Chromecast. That page then connects here as a screen.
   // Uses this computer's own address, never one a player sent.
   async cast(...options) {
-    await this.runCast(...options, `${this.address()}/?tv`);
-    check(this.screens.size, "The TV didn't open the game. Try again.");
+    // Putting it back by itself stops as soon as the page is here: see connected.
+    this.puttingBack = options.length ? new AbortController() : null;
+    await this.runCast([...options, `${this.address()}/?tv`], this.puttingBack?.signal);
+    this.waitUntil = Date.now() + tvPatience;
+    // Also when the page is slow and connects later.
     // Putting it back by itself doesn't count: the admin may have taken it off in the meantime.
     if (!options.length) this.isCast = true;
+    check(this.screens.size, "The TV hasn't opened the game yet. Give it a minute, then try again.");
   }
 
   async uncast() {
     // First, or losing the page would put it straight back.
     this.isCast = false;
     clearTimeout(this.retry);
-    await this.runCast('--stop');
+    await this.runCast(['--stop']);
   }
 
   // Chromecasts tend to close a page after ten minutes or so. Put it back, but only if people played in the
@@ -223,6 +230,7 @@ class Tv {
   lost() {
     this.room?.publish();
     this.tellAdmins();
+    this.waitUntil = Date.now() + tvPatience;
     this.putBack(5000);
   }
 
@@ -233,7 +241,8 @@ class Tv {
       if (again && !this.room) return;
       if (!this.isCast || this.screens.size || Date.now() - this.lastPlayed > 3600000) return;
       try {
-        await this.cast('--if-idle');
+        // On bad Wi-Fi the page is often still there, reconnecting or loading. Only start it afresh if that takes too long.
+        await this.cast(Date.now() < this.waitUntil ? '--if-gone' : '--if-idle');
       } catch {
         this.putBack(30000, true);
       }
@@ -756,6 +765,8 @@ export function createGameServer() {
         if (socket.missed) socket.terminate();
         socket.missed = true;
         socket.ping();
+        // A page can't see pings. The TV has nobody to notice that its connection is dead.
+        if (tv.screens.has(socket)) send(socket, { type: 'alive' });
       }
     }, 12000);
     live.on('connection', (socket, req) => connected(socket, req, outside));
@@ -813,6 +824,7 @@ export function createGameServer() {
         if (outside) check(outsideActions.has(msg.type), 'That only works on the Wi-Fi.');
         if (msg.type === 'tv') {
           tv.screens.set(socket, joinOrigin(`http://${req.headers.host}`));
+          tv.puttingBack?.abort();
           tv.publish();
           tv.room?.publish();
           return;

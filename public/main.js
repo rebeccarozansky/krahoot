@@ -22,7 +22,7 @@ let game, shown, idleLink, socket, pendingPin = invite, joinPin, noticeTimer, de
 let secret, picked, reconnected;
 const surveyKey = 'krahoot-survey';
 // The seat someone pressed Leave on and can have back, and whether they were asked if they meant it.
-let seat, asking, connectedAt = 0;
+let seat, asking, connectedAt = 0, heardAt = 0;
 // The last thing sent, until the server says anything at all. And why this phone lost its seat, for the next screen.
 let unheard, unheardTimer, lostSeat;
 
@@ -499,6 +499,7 @@ function connect() {
   const attempt = socket;
   setTimeout(() => { if (attempt.readyState === WebSocket.CONNECTING) attempt.close(); }, 6000);
   socket.onopen = () => {
+    heardAt = performance.now();
     const saved = JSON.parse(localStorage.getItem(sessionKey));
     // They may have been missing only because the connection was.
     ui.missing.clear();
@@ -516,6 +517,7 @@ function connect() {
     retry = setTimeout(connect, 800 + Math.random() * 800);
   };
   socket.onmessage = event => {
+    heardAt = performance.now();
     const msg = JSON.parse(event.data);
     clearTimeout(unheardTimer);
     if (tv && 'banner' in msg) {
@@ -771,7 +773,8 @@ document.addEventListener('fullscreenchange', tools);
 // A phone that wakes up can hold a dead connection that still looks open, so make a new one.
 function wake() {
   if (document.hidden || socket.readyState === WebSocket.CONNECTING && performance.now() - connectedAt < 3000) return;
-  if (tv && socket.readyState === WebSocket.OPEN) return;
+  // The server says something at least every 12 seconds.
+  if (tv && socket.readyState === WebSocket.OPEN && performance.now() - heardAt < 30000) return;
   socket.onopen = socket.onclose = socket.onmessage = null;
   socket.close();
   connect();
@@ -796,6 +799,8 @@ if (tv) {
   document.documentElement.style.scrollbarGutter = 'auto';
   addEventListener('resize', fit);
   document.fonts.ready.then(ui.fitRoster);
+  // Nobody touches a TV, so it has to notice by itself that its connection is dead.
+  setInterval(() => { if (socket.readyState === WebSocket.OPEN) wake(); }, 5000);
   // Chromecasts let a page play sound without a tap. A TV's own browser may need one press of OK.
   if (!sounds.enabled) sounds.toggle();
   sounds.unlock();
