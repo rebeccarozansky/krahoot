@@ -8,11 +8,14 @@ import { promisify } from 'node:util';
 import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Game, check, RuleError } from './game.js';
-import { avatars } from './public/rules.js';
+import { avatars, memes, picture } from './public/rules.js';
+
+// The only pictures there are, so no path from a visitor reaches the disk.
+const pictures = new Set([...avatars.map(id => picture(id)), ...Object.keys(memes).map(id => picture(id, true))]);
 
 // All that people outside the Wi-Fi can do. Anything not listed here is refused.
 const outsideFiles = new Set(['/', '/index.html', '/style.css', '/main.js', '/views.js', '/music.js', '/rules.js',
-  '/avatars.svg', '/icon.svg', '/logo.svg', '/archivo.woff2']);
+  '/avatars.svg', '/icon.svg', '/logo.svg', '/archivo.woff2', ...pictures]);
 const outsideActions = new Set(['lookup', 'join', 'resume', 'answer', 'leave']);
 
 // How long a phone may be asleep before its player is taken out of the lobby.
@@ -26,7 +29,7 @@ const fonts = {
 };
 const mime = {
   html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript',
-  svg: 'image/svg+xml', woff2: 'font/woff2',
+  svg: 'image/svg+xml', woff2: 'font/woff2', webp: 'image/webp',
 };
 
 function joinOrigin(origin) {
@@ -54,12 +57,16 @@ async function serve(req, res, rooms) {
     return;
   }
   const file = path === '/' ? '/index.html' : path === '/admin' ? '/admin.html' : path;
-  if (!Object.hasOwn(fonts, file) && !/^\/[\w-]+\.(css|js|html|svg)$/.test(file)) {
+  if (!Object.hasOwn(fonts, file) && !pictures.has(file) && !/^\/[\w-]+\.(css|js|html|svg)$/.test(file)) {
     res.writeHead(404).end('Not found');
     return;
   }
   const data = await readFile(new URL(fonts[file] ?? `./public${file}`, import.meta.url));
-  res.writeHead(200, { 'Content-Type': mime[file.split('.').pop()], 'Cache-Control': 'no-cache' });
+  res.writeHead(200, {
+    'Content-Type': mime[file.split('.').pop()],
+    // A hundred phones show the same pictures all night.
+    'Cache-Control': pictures.has(file) ? 'public, max-age=86400' : 'no-cache',
+  });
   res.end(data);
 }
 

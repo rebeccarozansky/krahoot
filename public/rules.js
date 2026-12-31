@@ -10,7 +10,47 @@ export const lengths = [3, 5, 10];
 // See deal() in questions.js. New Year and North Carolina are topics there, Closest guess is every number question.
 export const packs = ['Party mix', 'New Year', 'North Carolina', 'Closest guess', 'All topics'];
 export const durations = [15, 25, 40];
-export const avatars = ['Krill', 'Jelly', 'Puffer', 'Octopus', 'Crab', 'Starfish', 'Whale', 'Turtle'];
+// Drawn in avatars.svg. For bots, the page itself, and whoever's picture is missing.
+export const creatures = ['Krill', 'Jelly', 'Puffer', 'Octopus', 'Crab', 'Starfish', 'Whale', 'Turtle'];
+// What players choose from. The pictures are public/crunchy/<id>.webp.
+export const crunchy = {
+  'crunchy-polite': 'Polite',
+  'crunchy-yell': 'Yelling',
+  'crunchy-bathtub': 'Bath time',
+  'crunchy-laundry': 'Laundry',
+  'crunchy-drawer': 'Drawer',
+  'crunchy-sit': 'Sitting',
+  'crunchy-nose': 'Nose',
+  'crunchy-peek': 'Peek',
+  'crunchy-fridge': 'Fridge',
+  'crunchy-lick': 'Lick',
+  'crunchy-shocked': 'Shocked',
+  'crunchy-tilt': 'Head tilt',
+  'crunchy-holy': 'Holy',
+};
+// MEMES: one line each. The pictures are public/memes/<id>.webp, and <id>-move.webp for the moving one.
+export const memes = {
+  'meme-waiting': 'Still waiting',
+  'meme-who': 'Who?',
+  'meme-wink': 'Wink',
+  'meme-side-eye': 'Side eye',
+  'meme-leaving': "I'm out",
+  'meme-hurry': 'Hurry up',
+  'meme-pop': 'Tongue pop',
+  'meme-shook': 'Shook',
+  'meme-over-it': 'Over it',
+  'meme-tea': 'Sipping tea',
+  'meme-cheer': 'Woohoo',
+  'meme-awkward': 'Awkward',
+  'meme-what': 'What?',
+  'meme-unbothered': 'Unbothered',
+  'meme-salad': 'No thanks',
+  'meme-yuck': 'Yuck',
+  'meme-blink': 'Excuse me?',
+  'meme-yikes': 'Yikes',
+};
+export const avatars = [...Object.keys(crunchy), ...Object.keys(memes)];
+export const picture = (id, moving) => `/${Object.hasOwn(memes, id) ? 'memes' : 'crunchy'}/${id}${moving ? '-move' : ''}.webp`;
 export const nameLimit = 16;
 
 // Number questions: the closest guess gets the most, and everyone equally far off gets the same.

@@ -1,5 +1,5 @@
 import { closest, deal, normalize } from './questions.js';
-import { avatars, durations, formatNumber, lengths, nameLimit, packs, parseNumber, placePoints, tiers } from './public/rules.js';
+import { avatars, creatures, durations, formatNumber, lengths, nameLimit, packs, parseNumber, placePoints, tiers } from './public/rules.js';
 
 export class RuleError extends Error {}
 
@@ -28,7 +28,7 @@ export class Game {
   add(name, avatar, bot = false) {
     check(this.phase !== 'podium', 'This game is over. Wait for the next one.');
     check(this.players.length < 100, 'The lobby is full.');
-    check(typeof name === 'string' && avatars.includes(avatar), 'Choose a name and an avatar.');
+    check(typeof name === 'string' && (bot ? creatures : avatars).includes(avatar), 'Choose a name and an avatar.');
     name = name.trim().replace(/\s+/g, ' ');
     check(name && name.length <= nameLimit, `Use a name between 1 and ${nameLimit} characters.`);
     check(!this.players.some(p => p.name.toLowerCase() === name.toLowerCase()), 'That name is taken. Choose another.');
@@ -45,7 +45,7 @@ export class Game {
     check(this.phase === 'lobby', 'This game has already started.');
     const index = bots.findIndex(name => !this.players.some(p => p.name.toLowerCase() === name.toLowerCase()));
     check(index !== -1, 'All the bots are playing.');
-    return this.add(bots[index], avatars[(index + 1) % avatars.length], true);
+    return this.add(bots[index], creatures[(index + 1) % creatures.length], true);
   }
 
   start(length, seconds, now, pack = packs[0]) {

@@ -1,6 +1,6 @@
 import * as ui from './views.js';
 import { Sounds } from './music.js';
-import { durations, packs } from './rules.js';
+import { avatars, durations, packs } from './rules.js';
 
 const $ = selector => document.querySelector(selector);
 const stage = $('main');
@@ -13,6 +13,8 @@ const invite = params.get('pin');
 // The TV only watches: it has no buttons, and shows whichever game the server puts on it.
 const tv = params.has('tv');
 const settings = { length: 10, seconds: durations[1], pack: packs[0] };
+// Random, so that a party isn't forty of the same cat.
+const draft = { name: '', avatar: avatars[Math.floor(Math.random() * avatars.length)] };
 let game, shown, idleLink, socket, pendingPin = invite, joinPin, noticeTimer, deadline, navigation, newYear, retry, second, hadTv = false;
 
 // Scanning the code again, or opening the page in a new tab, gives people their seat back.
@@ -70,7 +72,7 @@ function show() {
   document.body.dataset.screen = screen;
   showNavigation(screen);
   stage.classList.remove('still');
-  stage.innerHTML = shown = game ? screens[screen](game, settings) : tv ? ui.waitingTv(idleLink) : joinPin ? ui.profile(joinPin) : ui.home(location.protocol !== 'https:');
+  stage.innerHTML = shown = game ? screens[screen](game, settings) : tv ? ui.waitingTv(idleLink) : joinPin ? ui.profile(joinPin, draft) : ui.home(location.protocol !== 'https:');
   if (tv) ui.fitRoster();
   quieten();
   window.scrollTo(0, 0);
@@ -224,6 +226,8 @@ function connect() {
   socket = new WebSocket(`${protocol}://${location.host}/live`);
   socket.onopen = () => {
     const saved = localStorage.getItem(sessionKey);
+    // They may have been missing only because the connection was.
+    ui.missing.clear();
     if (tv) send('tv');
     else if (saved) send('resume', JSON.parse(saved));
     else if (pendingPin !== null) lookUpInvite();
@@ -284,6 +288,7 @@ async function copyInvite() {
 
 document.addEventListener('input', event => {
   if (event.target.id === 'pin') event.target.value = event.target.value.replace(/\D/g, '').slice(0, 6);
+  if (event.target.name === 'name') draft.name = event.target.value;
   const error = event.target.form?.querySelector('.error');
   if (error) error.hidden = true;
   showReading();
@@ -295,10 +300,20 @@ document.addEventListener('mousedown', event => {
 });
 
 document.addEventListener('change', event => {
+  if (event.target.name === 'avatar') {
+    draft.avatar = event.target.value;
+    // The host's dialog has none.
+    if ($('.preview')) $('.preview').innerHTML = ui.avatar(draft.avatar, 'moving');
+  }
   if (event.target.form?.id !== 'settings') return;
   const { name, value } = event.target;
   settings[name] = name === 'pack' ? value : Number(value);
 });
+
+// These events don't bubble, so catch them on the way down.
+document.addEventListener('error', ({ target }) => {
+  if (target.matches?.('.avatar img')) ui.replaceMissing(target);
+}, true);
 
 document.addEventListener('submit', event => {
   event.preventDefault();
@@ -344,7 +359,8 @@ document.addEventListener('click', async event => {
     case 'host': case 'solo': send('create', { solo: action === 'solo' }); break;
     case 'copy': await copyInvite(); break;
     case 'playToo':
-      modal(ui.profile(game.pin, true));
+      modal(ui.profile(game.pin, draft, true));
+      dialog.querySelector(':checked').scrollIntoView({ block: 'center' });
       dialog.querySelector('input').focus();
       break;
     case 'exit':

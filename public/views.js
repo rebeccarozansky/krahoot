@@ -1,4 +1,4 @@
-import { avatars, durations, formatNumber, lengths, nameLimit, packs, parseNumber, placePoints, tiers } from './rules.js';
+import { avatars, creatures, crunchy, durations, formatNumber, lengths, memes, nameLimit, packs, parseNumber, picture, placePoints, tiers } from './rules.js';
 
 const paths = {
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.4 9a2.7 2.7 0 1 1 4.2 2.25Q12 12 12 13.7M12 17h.01"/>',
@@ -28,8 +28,27 @@ const address = link => escapeText(new URL(link).host).replaceAll('.', '.<wbr>')
 const button = (action, label, style = 'button primary') =>
   `<button type="button" class="${style}" data-action="${action}">${label}</button>`;
 
-function avatar(type) {
-  return `<span class="avatar ${type}" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="/avatars.svg#${type}"/></svg></span>`;
+// Pictures that didn't load.
+export const missing = new Set();
+
+// `use`: 'moving' where one big avatar shows, 'lazy' in the picker.
+export function avatar(type, use = '') {
+  if (creatures.includes(type)) {
+    return `<span class="avatar ${type}" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="/avatars.svg#${type}"/></svg></span>`;
+  }
+  const still = picture(type);
+  const moves = use === 'moving' && Object.hasOwn(memes, type) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const src = [...moves ? [picture(type, true)] : [], still].find(file => !missing.has(file));
+  if (!src) return avatar(creatures[avatars.indexOf(type) % creatures.length]);
+  // The still shows until the moving one is there.
+  return `<span class="avatar" aria-hidden="true"${src === still ? '' : ` style="background:url(${still}) center/cover"`}><img src="${src}" alt=""
+    width="256" height="256" data-type="${type}" data-use="${use}" ${use === 'lazy' ? 'loading="lazy" decoding="async"' : ''}></span>`;
+}
+
+// The still instead of the moving one, or else a sea creature.
+export function replaceMissing(img) {
+  missing.add(img.getAttribute('src'));
+  img.parentElement.outerHTML = avatar(img.dataset.type, img.dataset.use);
 }
 
 // Sizes for text that fills its block: --fit from the amount of text, --word from the longest word (M and W are wide).
@@ -90,18 +109,24 @@ export function home(canHost) {
   </section>`;
 }
 
-export function profile(pin, host = false) {
+const choices = (title, group, chosen) => `<div role="group" aria-label="${title}">
+  <h2 aria-hidden="true">${title}</h2>
+  <div class="avatar-options">${Object.entries(group).map(([type, label]) => `
+    <label><input type="radio" name="avatar" value="${type}" aria-label="${escapeText(label)}" ${type === chosen ? 'checked' : ''}>
+    ${avatar(type, 'lazy')}</label>`).join('')}</div>
+</div>`;
+
+// `draft` is the name and avatar so far, so that they survive drawing this again.
+export function profile(pin, draft, host = false) {
   return `<form id="profile-form" class="profile">
     <h1 id="${host ? 'dialog-title' : 'join-title'}">${host ? 'Play as host' : 'Join game'}</h1>
     ${host ? '' : `<p class="muted">Game PIN: ${formatPin(pin)}</p>
-      <div class="preview" aria-hidden="true">${avatars.map(avatar).join('')}</div>`}
-    <input name="name" type="text" placeholder="Your nickname" maxlength="${nameLimit}" aria-label="Your nickname"
+      <div class="preview">${avatar(draft.avatar, 'moving')}</div>`}
+    <input name="name" type="text" value="${escapeText(draft.name)}" placeholder="Your nickname" maxlength="${nameLimit}" aria-label="Your nickname"
       required autocomplete="off" enterkeyhint="go">
     <fieldset>
       <legend>Choose your avatar</legend>
-      <div class="avatar-options">${avatars.map((type, index) => `
-        <label><input type="radio" name="avatar" value="${type}" aria-label="${type}" ${index ? '' : 'checked'}>
-        ${avatar(type)}</label>`).join('')}</div>
+      <div class="choices">${choices('Crunchy', crunchy, draft.avatar)}${choices('Memes', memes, draft.avatar)}</div>
     </fieldset>
     <p class="error" role="alert" hidden></p>
     <button class="button primary">${host ? 'Play too' : 'Join game'}</button>
@@ -118,12 +143,12 @@ export function roster(s) {
     </div>`).join('') : '<p class="muted waiting">Waiting for players</p>';
 }
 
-// On the TV everyone has to be in view: the biggest of seven sizes that still fits.
+// On the TV everyone has to be in view: the biggest of nine sizes that still fits.
 export function fitRoster() {
   const node = document.querySelector('.roster');
   if (!node) return;
   let size = 0;
-  do node.dataset.size = size; while (node.scrollHeight > node.clientHeight && ++size < 7);
+  do node.dataset.size = size; while (node.scrollHeight > node.clientHeight && ++size < 9);
 }
 
 export function lobby(s, settings) {
@@ -137,7 +162,7 @@ export function lobby(s, settings) {
       </div>
       <img src="/qr/${s.pin}?${new URL(s.link).host}" alt="Scan to join game ${s.pin}" class="qr">
     </div>` : `<p class="subheading">${s.solo ? 'Beat five bots with your rarest answers.' : `Game PIN: ${formatPin(s.pin)}`}</p>`}
-    ${s.me && !s.host ? `<div class="me">${avatar(s.me.avatar)}${name(s.me)}</div>` : ''}
+    ${s.me && !s.host ? `<div class="me">${avatar(s.me.avatar, 'moving')}${name(s.me)}</div>` : ''}
     <div class="guest-panel">
       <div class="roster-heading">
         <h2>Players <span id="player-count">${s.size}</span></h2>
@@ -302,7 +327,7 @@ export function results(s) {
 function podiumStep(player, place) {
   if (!player) return '';
   return `<li class="step place-${place}" aria-label="Place ${place}">
-    ${avatar(player.avatar)}
+    ${avatar(player.avatar, 'moving')}
     <div class="stand"><span class="winner-name" style="${fit(player.name)}">${name(player)}</span><b>${place}</b><strong>${score(player.score)} pts</strong></div>
   </li>`;
 }

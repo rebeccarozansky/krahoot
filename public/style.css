@@ -153,6 +153,7 @@ main > * {
 
 /* Characters */
 .avatar {
+  position: relative;
   flex: 0 0 auto;
   display: block;
   width: var(--size, 44px);
@@ -162,6 +163,8 @@ main > * {
   background: var(--tile);
 }
 .avatar svg { width: 100%; height: 100%; overflow: visible; }
+/* Photos go to the edge, whatever room a creature gets there. */
+.avatar img { position: absolute; inset: 0; height: 100%; object-fit: cover; border-radius: inherit; }
 .Krill { --tile: #ffd60a; }
 .Jelly { --tile: #c3b0ff; }
 .Puffer { --tile: #6fd0ff; }
@@ -207,31 +210,26 @@ main > .profile > p:not(.error) { margin-top: 4px; }
 legend { width: 100%; padding: 0; }
 main > .profile legend { position: absolute; clip-path: inset(50%); }
 dialog legend { margin-bottom: 10px; }
-.preview { height: 190px; margin-top: 8px; --size: 190px; }
-.preview .avatar { display: none; margin: auto; background: none; animation: pop .25s cubic-bezier(.2, .8, .3, 1.5); }
-/* The screen takes the color of the character you pick. */
-main > .profile:has([value=Krill]:checked) { background: #ffd60a; }
-main > .profile:has([value=Jelly]:checked) { background: #c3b0ff; }
-main > .profile:has([value=Puffer]:checked) { background: #6fd0ff; }
-main > .profile:has([value=Octopus]:checked) { background: #ff9ac6; }
-main > .profile:has([value=Crab]:checked) { background: #6df0cb; }
-main > .profile:has([value=Starfish]:checked) { background: #d5f23c; }
-main > .profile:has([value=Whale]:checked) { background: #ffb03a; }
-main > .profile:has([value=Turtle]:checked) { background: #ff9b7d; }
-.profile:has([value=Krill]:checked) .preview .Krill,
-.profile:has([value=Jelly]:checked) .preview .Jelly,
-.profile:has([value=Puffer]:checked) .preview .Puffer,
-.profile:has([value=Octopus]:checked) .preview .Octopus,
-.profile:has([value=Crab]:checked) .preview .Crab,
-.profile:has([value=Starfish]:checked) .preview .Starfish,
-.profile:has([value=Whale]:checked) .preview .Whale,
-.profile:has([value=Turtle]:checked) .preview .Turtle { display: block; }
-.avatar-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.preview { display: grid; place-content: center; flex-shrink: 0; margin-top: 12px; --size: 160px; }
+.preview .avatar { animation: pop .25s cubic-bezier(.2, .8, .3, 1.5); }
+/* The screen takes another color with the avatar you pick. */
+main > .profile:has(label:nth-child(5n + 2) :checked) { background: #c3b0ff; }
+main > .profile:has(label:nth-child(5n + 3) :checked) { background: #6fd0ff; }
+main > .profile:has(label:nth-child(5n + 4) :checked) { background: #ff9ac6; }
+main > .profile:has(label:nth-child(5n) :checked) { background: #6df0cb; }
+/* The avatars scroll by themselves, so the name and the button stay in view. The last row fades: there is more. */
+main > .profile { display: flex; flex-direction: column; height: max(100svh, 480px); }
+main > .profile fieldset { flex: 1; min-height: 0; }
+.choices { overflow-y: auto; overscroll-behavior: contain; height: 100%; margin-inline: -8px; padding: 4px 8px 24px; text-align: left; mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
+dialog .choices { height: calc(92svh - 348px); min-height: 170px; max-height: 420px; }
+.choices h2 { margin-bottom: 8px; font-size: 24px; }
+.choices > * + * { margin-top: 18px; }
+.avatar-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 10px; }
 .avatar-options label { position: relative; cursor: pointer; }
 .avatar-options input { position: absolute; opacity: 0; }
-.avatar-options .avatar { width: 100%; height: auto; aspect-ratio: 1; padding: 8%; background: white; transition: transform .1s; }
-.avatar-options input:checked + .avatar { background: var(--ink); transform: scale(1.06); }
-.avatar-options input:focus-visible + .avatar { outline: 4px solid var(--blue); outline-offset: 2px; }
+.avatar-options .avatar { width: 100%; height: auto; aspect-ratio: 1; padding: 8%; transition: transform .1s; }
+.avatar-options input:checked + .avatar { outline: 5px solid var(--ink); transform: scale(1.04); }
+.avatar-options input:focus-visible + .avatar { outline: 5px solid var(--blue); }
 .profile .button { width: 100%; margin-top: 16px; }
 
 /* Lobby */
@@ -415,6 +413,8 @@ body:not(.tv) .numbers .scale { --step: 8px; }
 .step { flex: 1; min-width: 0; --size: 30vw; display: flex; flex-direction: column; align-items: center; animation: rise .55s cubic-bezier(.2, .8, .3, 1) var(--wait, .2s) backwards; }
 .steps { overflow: hidden; }
 .step .avatar { background: none; padding: 0; margin-bottom: -4px; }
+/* A creature stands on its step, a photo hangs over it. */
+.step .avatar:has(img) { max-width: 90%; height: auto; aspect-ratio: 1; margin-bottom: 10px; }
 .place-1 { flex: 1.35; --size: 42vw; --wait: 1.6s; --color: var(--pink); --height: 250px; }
 .place-2 { --wait: .9s; --color: var(--yellow); --height: 190px; }
 .place-3 { --color: var(--blue); --height: 164px; color: white; }
@@ -468,8 +468,11 @@ dialog .button { width: 100%; }
 
 /* Small phones */
 @media (max-height: 700px) and (max-width: 760px) {
-  .preview { height: 120px; --size: 120px; }
-  .avatar-options { gap: 8px; }
+  main > .profile { display: grid; grid-template: auto auto auto minmax(0, 1fr) auto auto / auto minmax(0, 1fr); column-gap: 12px; padding-bottom: 12px; }
+  main > .profile > * { grid-column: 1 / -1; }
+  main > .profile .preview { grid-area: 3 / 1; margin: 10px 0; --size: 88px; }
+  main > .profile [name=name] { grid-area: 3 / 2; align-self: center; padding-inline: 10px; font-stretch: 75%; }
+  .profile .button { margin-top: 10px; }
   main > .profile h1 { font-size: 44px; }
   .me { --size: 150px; }
   .round, .results { --top: 64px; padding-top: 64px; }
@@ -542,16 +545,21 @@ dialog .button { width: 100%; }
 .tv .player-chip :is(.bot-icon, small) { display: none; }
 .tv [data-size='1'] .player-chip { --size: 108px; font-size: 24px; }
 .tv [data-size='2'] .player-chip { --size: 80px; width: 107px; font-size: 21px; font-stretch: 62%; }
-.tv :is([data-size='3'], [data-size='4'], [data-size='5'], [data-size='6']) .player-chip { width: auto; flex-direction: row; gap: 8px; padding-right: 12px; background: #3a2a45; font-stretch: 62%; }
+.tv [data-size]:not([data-size='0'], [data-size='1'], [data-size='2']) .player-chip { width: auto; flex-direction: row; gap: 8px; padding-right: 12px; background: #3a2a45; font-stretch: 62%; }
 .tv [data-size='3'] { gap: 8px; }
 .tv [data-size='3'] .player-chip { --size: 58px; font-size: 30px; }
 .tv [data-size='4'] { gap: 6px 8px; }
 .tv [data-size='4'] .player-chip { --size: 42px; font-size: 24px; }
-.tv :is([data-size='5'], [data-size='6']) .avatar { display: none; }
-.tv [data-size='5'] { gap: 7px; }
-.tv [data-size='5'] .player-chip { padding: 5px 10px; font-size: 24px; }
-.tv [data-size='6'] { gap: 4px; }
-.tv [data-size='6'] .player-chip { padding: 1px 7px; font-size: 20px; border-radius: 6px; }
+.tv [data-size='5'] { gap: 5px 7px; }
+.tv [data-size='5'] .player-chip { --size: 34px; gap: 6px; padding-right: 9px; font-size: 22px; }
+.tv [data-size='6'] { gap: 4px 5px; }
+.tv [data-size='6'] .player-chip { --size: 28px; gap: 5px; padding-right: 6px; font-size: 19px; border-radius: 6px; }
+.tv [data-size='6'] .avatar { border-radius: 6px; }
+.tv :is([data-size='7'], [data-size='8']) .avatar { display: none; }
+.tv [data-size='7'] { gap: 7px; }
+.tv [data-size='7'] .player-chip { padding: 5px 10px; font-size: 24px; }
+.tv [data-size='8'] { gap: 4px; }
+.tv [data-size='8'] .player-chip { padding: 1px 7px; font-size: 20px; border-radius: 6px; }
 
 .tv .question-info { display: flex; gap: 28px; font-size: 24px; min-height: 96px; white-space: nowrap; }
 .tv .question-info > * { align-self: center; }
@@ -602,6 +610,7 @@ dialog .button { width: 100%; }
 .tv .answer:nth-child(2):last-child b { font-size: max(26px, min(calc(var(--fit) * var(--fit) * 950px), 84px)); }
 .tv .answer:is(:only-child, :first-child:nth-last-child(2)) .avatar { position: absolute; right: 24px; bottom: -6px; }
 .tv .answer:is(:only-child, :first-child:nth-last-child(2)) .gain { position: absolute; right: 24px; top: 18px; }
+.tv .answer:is(:only-child, :first-child:nth-last-child(2)) .avatar:has(img) { bottom: 20px; }
 .tv .answer:only-child .avatar { --size: 280px; }
 .tv .answer:first-child:nth-last-child(2) .avatar { --size: 150px; }
 .tv .answer:first-child:nth-last-child(2) .row-details { padding-right: 236px; }
@@ -635,6 +644,7 @@ dialog .button { width: 100%; }
 .tv .steps { position: absolute; left: 372px; right: 0; bottom: 0; margin: 0; height: 720px; }
 .tv .step { --size: 236px; }
 .tv .place-1 { --size: 350px; --height: 356px; }
+.tv .place-1:has(img) { --size: 310px; }
 .tv .place-2 { --height: 302px; }
 .tv .place-3 { --height: 246px; }
 .tv .stand { padding: 18px 14px; font-size: 32px; line-height: 1; gap: 10px; }

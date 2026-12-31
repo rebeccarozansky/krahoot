@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { on, once } from 'node:events';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { WebSocket } from 'ws';
 import { Game } from '../game.js';
 import { numbers } from '../numbers.js';
 import { closest, deal, normalize, questions } from '../questions.js';
-import { lengths, packs, parseNumber } from '../public/rules.js';
+import { avatars, creatures, lengths, memes, packs, parseNumber, picture } from '../public/rules.js';
 import { createGameServer } from '../server.js';
 
 // For one test, these are all the number questions there are. With none, 'All topics' has only word questions.
@@ -19,8 +19,8 @@ const trees = { topic: 'Everyday', prompt: 'How many trees?', value: 18000, unit
 
 test('answers are validated before locking, score once, and stay private until reveal', () => {
   const game = new Game();
-  const a = game.add('Sky', 'Starfish');
-  const b = game.add('Pip', 'Whale');
+  const a = game.add('Sky', 'crunchy-nose');
+  const b = game.add('Pip', 'crunchy-holy');
   game.start(3, 15, 0);
   game.question = questions.find(q => q.prompt.includes('2026 World Cup'));
   assert.throws(() => game.lock(a, 'Baltic Sea', 120), /Try another/);
@@ -38,7 +38,7 @@ test('answers are validated before locking, score once, and stay private until r
 test('round and cumulative top fives diverge, break ties by time, and lead to a final podium', t => {
   useNumbers(t);
   const game = new Game();
-  for (let i = 0; i < 7; i++) game.add(`Guest${i}`, 'Jelly');
+  for (let i = 0; i < 7; i++) game.add(`Guest${i}`, 'crunchy-sit');
   game.start(3, 25, 0, 'All topics');
   const play = tiers => {
     for (const [i, tier] of tiers.entries()) {
@@ -74,7 +74,7 @@ test('an accepted answer counts for everyone who gave it, once, and only this ro
   for (const double of [false, true]) {
     for (const during of ['question', 'results']) {
       const game = new Game();
-      const [a, b, c, d] = ['A', 'B', 'C', 'D'].map(name => game.add(name, 'Jelly'));
+      const [a, b, c, d] = ['A', 'B', 'C', 'D'].map(name => game.add(name, 'crunchy-sit'));
       game.start(3, 15, 0, 'All topics');
       if (double) game.index = 2;
       const original = questions.find(q => q.prompt.includes('2026 World Cup'));
@@ -125,7 +125,7 @@ test('punctuation and a leading "a" or "my" make no difference, unless they are 
     assert.equal(normalize(text), key);
   }
   const game = new Game();
-  const player = game.add('Sky', 'Crab');
+  const player = game.add('Sky', 'crunchy-yell');
   game.start(3, 15, 0);
   game.question = questions[0];
   for (const text of ['', '?!', ' "," ', '.', '“”']) assert.throws(() => game.lock(player, text, 10), /Try another/);
@@ -158,7 +158,7 @@ test('obvious typos count, but never as a different answer', () => {
     assert.ok(questions.filter(q => q.prompt.includes(rule)).every(q => q.strict), rule);
   }
   const game = new Game();
-  const player = game.add('Sky', 'Crab');
+  const player = game.add('Sky', 'crunchy-yell');
   game.start(3, 15, 0);
   game.question = questions.find(q => q.prompt.includes('2026 World Cup'));
   game.lock(player, 'Morrocco!', 100);
@@ -167,7 +167,7 @@ test('obvious typos count, but never as a different answer', () => {
 
 test('a round lasts as long as the menu says', () => {
   const game = new Game();
-  game.add('Sky', 'Crab');
+  game.add('Sky', 'crunchy-yell');
   assert.throws(() => game.start(3, 30, 0), /time/);
   game.start(3, 25, 0);
   assert.equal(game.view().seconds, 25);
@@ -236,7 +236,7 @@ test('every number question is complete', () => {
 // A game with one player for each guess, in its first or last question. Undefined is no answer.
 function guessing(guesses, { double = false, question = trees } = {}) {
   const game = new Game();
-  const players = guesses.map((_, i) => game.add(`Guest${i}`, 'Jelly'));
+  const players = guesses.map((_, i) => game.add(`Guest${i}`, 'crunchy-sit'));
   game.start(3, 15, 0);
   if (double) game.index = 2;
   game.question = question;
@@ -292,7 +292,7 @@ test('points for a guess stay as they were, whatever happens during the results'
   const scores = players.map(p => p.score);
   for (const player of players.slice(0, 10)) game.remove(player);
   game.addPoints(players[99], 50);
-  game.add('Late', 'Crab');
+  game.add('Late', 'crunchy-yell');
   assert.deepEqual(players.map(p => p.score), scores.with(99, 150));
   // All of these got 100, and the closest still comes first.
   assert.deepEqual(game.view().rarest.map(r => r.place), [10, 11, 12, 13, 14]);
@@ -311,7 +311,7 @@ test('bots guess like people, and the value only goes out with the results', { t
   admin.send('admin', { key: 'secret' });
   admin.send('admin', { do: 'create' });
   const { pin } = await admin.read('admin', s => s.pin);
-  phone.send('join', { pin, name: 'Blue', avatar: 'Krill' });
+  phone.send('join', { pin, name: 'Blue', avatar: 'crunchy-polite' });
   await admin.read('admin', s => s.size === 1);
   for (let i = 0; i < 4; i++) admin.send('admin', { do: 'addBot' });
   await admin.read('admin', s => s.size === 5);
@@ -381,7 +381,7 @@ test('a host and a phone share a room, enforce roles and reconnect to live resul
   const other = await connect();
   other.send('create');
   assert.equal((await other.read('state')).onTv, false);
-  phone.send('join', { pin, name: 'Blue', avatar: 'Krill' });
+  phone.send('join', { pin, name: 'Blue', avatar: 'crunchy-polite' });
   const { token } = await phone.read('session');
   const lobby = await host.read('state', s => s.size === 1);
   assert.equal(lobby.roster[0].name, 'Blue');
@@ -402,7 +402,7 @@ test('a host and a phone share a room, enforce roles and reconnect to live resul
   assert.equal((await rejoined.read('state')).me.score, 750);
   assert.equal((await once(phone.socket, 'close'))[0], 4000);
   const late = await connect();
-  late.send('join', { pin, name: 'Late', avatar: 'Crab' });
+  late.send('join', { pin, name: 'Late', avatar: 'crunchy-yell' });
   assert.equal((await late.read('state')).me.place, 2);
   host.send('next', { turn: q.turn });
   const next = await rejoined.read('state', s => s.phase === 'question');
@@ -423,14 +423,25 @@ test('a host and a phone share a room, enforce roles and reconnect to live resul
 
 test('100 people fit, and the next is turned away', () => {
   const game = new Game();
-  for (let i = 0; i < 100; i++) game.add(`Guest${i}`, 'Jelly');
-  assert.throws(() => game.add('Late', 'Jelly'), /full/);
+  for (let i = 0; i < 100; i++) game.add(`Guest${i}`, 'crunchy-sit');
+  assert.throws(() => game.add('Late', 'crunchy-sit'), /full/);
+});
+
+test('players get the photos, bots the sea creatures', () => {
+  const game = new Game();
+  for (const avatar of [...creatures, 'crunchy-', 'crunchy-nobody', '../crunchy-sit', 'toString', '', undefined, ['crunchy-sit']]) {
+    assert.throws(() => game.add('Sky', avatar), /avatar/, String(avatar));
+  }
+  for (const [i, avatar] of avatars.entries()) assert.equal(game.add(`Guest${i}`, avatar).avatar, avatar);
+  for (let i = 0; i < 8; i++) assert.ok(creatures.includes(game.addBot().avatar));
+  for (const id of avatars) assert.match(id, /^(crunchy|meme)-[a-z-]+$/);
+  assert.equal(new Set(avatars).size, avatars.length);
 });
 
 test('people who left are out of the table, and everything counts the same people', t => {
   useNumbers(t);
   const game = new Game();
-  const all = Array.from({ length: 100 }, (_, i) => game.add(`Guest${i}`, 'Jelly'));
+  const all = Array.from({ length: 100 }, (_, i) => game.add(`Guest${i}`, 'crunchy-sit'));
   game.start(3, 15, 0, 'All topics');
   for (const player of all.slice(0, 40)) game.lock(player, game.question.groups[4][0].text, 100);
   game.reveal();
@@ -438,8 +449,8 @@ test('people who left are out of the table, and everything counts the same peopl
   const { size, me, leaders } = game.view(all[99]);
   assert.deepEqual([size, me.place], [40, 40]);
   assert.equal(leaders[0].name, 'Guest60');
-  for (let i = 0; i < 60; i++) game.add(`Guest${i}`, 'Jelly');
-  assert.throws(() => game.add('Late', 'Jelly'), /full/);
+  for (let i = 0; i < 60; i++) game.add(`Guest${i}`, 'crunchy-sit');
+  assert.throws(() => game.add('Late', 'crunchy-sit'), /full/);
   // Someone who comes late still comes after everyone who has played.
   assert.equal(game.ranked.at(-1).name, 'Guest59');
   assert.equal(game.view(game.ranked.at(-1)).me.place, 100);
@@ -460,7 +471,7 @@ test('a new room goes on with new questions, and solo games leave them alone', {
     const host = await connect();
     host.send('create', { solo });
     await host.read('state');
-    if (!solo) host.send('playToo', { name: 'Hosty', avatar: 'Crab' });
+    if (!solo) host.send('playToo', { name: 'Hosty', avatar: 'crunchy-yell' });
     host.send('start', { length: 10, seconds: 40, pack: 'North Carolina' });
     const prompts = [];
     for (let turn = 1; turn <= 10; turn++) {
@@ -484,7 +495,7 @@ test('people who are gone for a quarter of an hour lose their seat in the lobby'
   const [host, a, b, c] = await Promise.all([connect(), connect(), connect(), connect()]);
   host.send('create');
   const { pin } = await host.read('session');
-  for (const [client, name] of [[a, 'A'], [b, 'B'], [c, 'C']]) client.send('join', { pin, name, avatar: 'Crab' });
+  for (const [client, name] of [[a, 'A'], [b, 'B'], [c, 'C']]) client.send('join', { pin, name, avatar: 'crunchy-yell' });
   await host.read('state', s => s.size === 3);
   host.send('start', { length: 3, seconds: 15 });
   await host.read('state', s => s.phase === 'question');
@@ -524,7 +535,7 @@ test('someone who stops reading is dropped before they fill up the memory', { ti
   const [host, slow] = await Promise.all([connect(), connect()]);
   host.send('create');
   const { pin } = await host.read('session');
-  slow.send('join', { pin, name: 'Slow', avatar: 'Crab' });
+  slow.send('join', { pin, name: 'Slow', avatar: 'crunchy-yell' });
   await slow.read('session');
   slow.socket.pause();
   // Each of these gets an error back that is just as long.
@@ -554,14 +565,14 @@ test('when everyone leaves, the game goes back to the lobby', { timeout: 5000 },
   const [host, a, b] = await Promise.all([connect(), connect(), connect()]);
   host.send('create');
   const { pin } = await host.read('session');
-  a.send('join', { pin, name: 'A', avatar: 'Crab' });
+  a.send('join', { pin, name: 'A', avatar: 'crunchy-yell' });
   await host.read('state', s => s.size === 1);
   host.send('addBot');
   host.send('start', { length: 3, seconds: 15 });
   await host.read('state', s => s.phase === 'question');
   a.send('leave');
   assert.equal((await host.read('state', s => s.phase !== 'question')).phase, 'lobby');
-  b.send('join', { pin, name: 'A', avatar: 'Crab' });
+  b.send('join', { pin, name: 'A', avatar: 'crunchy-yell' });
   assert.equal((await b.read('state')).me.score, 0);
   host.send('start', { length: 3, seconds: 15 });
   await b.read('state', s => s.phase === 'question');
@@ -575,8 +586,8 @@ test('the admin takes over a guest game by running it', { timeout: 5000 }, async
     const [admin, host, guest] = await Promise.all([connect(), connect(), connect()]);
     host.send('create');
     const { pin, token } = await host.read('session');
-    if (playing) host.send('playToo', { name: 'Hosty', avatar: 'Crab' });
-    guest.send('join', { pin, name: 'Guest', avatar: 'Crab' });
+    if (playing) host.send('playToo', { name: 'Hosty', avatar: 'crunchy-yell' });
+    guest.send('join', { pin, name: 'Guest', avatar: 'crunchy-yell' });
     await host.read('state', s => s.size === (playing ? 2 : 1));
     admin.send('admin', { key: 'secret' });
     assert.equal((await admin.read('admin')).adminRun, false);
@@ -705,9 +716,9 @@ test('the admin runs a game that also moves on by itself', { timeout: 5000 }, as
   command('create');
   const { pin } = await admin.read('admin', s => s.pin);
   assert.match(await refused('create'), /already/);
-  phone.send('join', { pin, name: 'Blue', avatar: 'Krill' });
+  phone.send('join', { pin, name: 'Blue', avatar: 'crunchy-polite' });
   assert.equal((await phone.read('state')).hostOnline, true);
-  other.send('join', { pin, name: 'Red', avatar: 'Crab' });
+  other.send('join', { pin, name: 'Red', avatar: 'crunchy-yell' });
   const { players: [blue, red] } = await admin.read('admin', s => s.size === 2);
   assert.match(await refused('start', { length: 4, seconds: 15 }), /length/);
   command('start', { length: 3, seconds: 15, pack: 'All topics' });
@@ -783,7 +794,7 @@ test('the admin can remove a guest host from the players without ending their ga
   const [admin, host] = await Promise.all([connect(), connect()]);
   host.send('create');
   await host.read('state');
-  host.send('playToo', { name: 'Hosty', avatar: 'Crab' });
+  host.send('playToo', { name: 'Hosty', avatar: 'crunchy-yell' });
   await host.read('state', s => s.me);
   admin.send('admin', { key: 'secret' });
   const { players } = await admin.read('admin');
@@ -816,7 +827,7 @@ async function serveOutside(t) {
     const [hostname, port] = target.split(':');
     request({ hostname, port, path }, res => resolve(res.resume().statusCode)).on('error', reject).end();
   });
-  return { url, connect, outsider: options => connect(outsideUrl, options), host, pin, token, status };
+  return { url, outsideUrl, connect, outsider: options => connect(outsideUrl, options), host, pin, token, status };
 }
 
 test('without a public address there is no way in from outside', async t => {
@@ -850,6 +861,36 @@ test('outside, only the game page can be loaded', { timeout: 5000 }, async t => 
   }
 });
 
+test('only the known pictures can be loaded, in and out of the Wi-Fi', { timeout: 5000 }, async t => {
+  const { url, outsideUrl, status } = await serveOutside(t);
+  const [meme] = Object.keys(memes);
+  const known = [...avatars.map(id => picture(id)), picture(meme, true)];
+  // The memes aren't in the repository, so stand in for any that aren't here.
+  for (const file of known) {
+    const path = new URL(`../public${file}`, import.meta.url);
+    const made = mkdirSync(new URL('.', path), { recursive: true });
+    try {
+      writeFileSync(path, 'x', { flag: 'wx' });
+      t.after(() => rmSync(path, { force: true }));
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+    if (made) t.after(() => rmSync(made, { recursive: true, force: true }));
+  }
+  for (const target of [url, outsideUrl]) {
+    for (const file of known) assert.equal(await status(file, target), 200, file);
+    const { headers } = await fetch(`http://${target}${known[0]}`);
+    assert.equal(headers.get('content-type'), 'image/webp');
+    assert.match(headers.get('cache-control'), /max-age=\d{4,}/);
+    for (const path of ['/crunchy/', '/crunchy/crunchy-nobody.webp', '/crunchy/crunchy-sit-move.webp', '/crunchy/crunchy-sit.png',
+      `/crunchy/${meme}.webp`, '/memes/crunchy-sit.webp', '/memes/../server.js', '/crunchy/../crunchy/crunchy-sit.webp',
+      '/crunchy/%2e%2e%2fserver.js', '/crunchy/..%2f..%2fgame.js', '/crunchy//crunchy-sit.webp', '/crunchy/crunchy-sit.webp/../../../game.js',
+      '/crunchy/crunchy-sit.webp%00', '/crunchy-sit.webp']) {
+      assert.ok([400, 404].includes(await status(path, target)), path);
+    }
+  }
+});
+
 test('outside, people can play but not run anything', { timeout: 5000 }, async t => {
   useNumbers(t);
   const { connect, outsider, host, pin, token } = await serveOutside(t);
@@ -871,8 +912,8 @@ test('outside, people can play but not run anything', { timeout: 5000 }, async t
   player.send('lookup', { pin });
   await player.read('found');
   // A taken name isn't a wrong PIN: they can go on trying.
-  for (let i = 0; i < 10; i++) assert.match(await refused(player, 'join', { pin, name: '', avatar: 'Crab' }), /name/);
-  player.send('join', { pin, name: 'Far', avatar: 'Crab' });
+  for (let i = 0; i < 10; i++) assert.match(await refused(player, 'join', { pin, name: '', avatar: 'crunchy-yell' }), /name/);
+  player.send('join', { pin, name: 'Far', avatar: 'crunchy-yell' });
   const session = await player.read('session');
   for (const type of ['start', 'reveal', 'next', 'again', 'addBot', 'playToo', 'watch', 'showOnTv', 'create', 'admin', 'tv', 'toString']) {
     assert.match(await refused(player, type, { length: 3, seconds: 15, turn: 0 }), /Wi-Fi/, type);
@@ -893,7 +934,7 @@ test('outside, people can play but not run anything', { timeout: 5000 }, async t
   const off = await admin.read('admin', s => s.outside === false);
   assert.match(off.link, /^http:\/\/[\d.]+:\d+\/\?pin=\d{6}$/);
   const late = await outsider();
-  for (const type of ['lookup', 'join']) assert.match(await refused(late, type, { pin, name: 'Late', avatar: 'Crab' }), /outside is off/);
+  for (const type of ['lookup', 'join']) assert.match(await refused(late, type, { pin, name: 'Late', avatar: 'crunchy-yell' }), /outside is off/);
   assert.match(await refused(late, 'resume', { pin, token }), /ended/);
   host.send('next', { turn: 1 });
   await player.read('state', s => s.turn === 2);
@@ -940,7 +981,7 @@ test('outside, guessing is cut off', { timeout: 10000 }, async t => {
   assert.match((await guest.read('error')).message, /Too many/);
   // On the Wi-Fi nothing has changed.
   const near = await connect();
-  near.send('join', { pin, name: 'Near', avatar: 'Crab' });
+  near.send('join', { pin, name: 'Near', avatar: 'crunchy-yell' });
   await near.read('session');
   await host.read('state', s => s.size === 1);
 });
@@ -988,14 +1029,14 @@ test('outside, a flood of messages ends the connection', { timeout: 5000 }, asyn
 test('with 200 people outside, the oldest who is not playing makes room', { timeout: 10000 }, async t => {
   const { outsider, connect, pin, host } = await serveOutside(t);
   const player = await outsider();
-  player.send('join', { pin, name: 'First', avatar: 'Crab' });
+  player.send('join', { pin, name: 'First', avatar: 'crunchy-yell' });
   await player.read('session');
   const idle = [];
   for (let i = 0; i < 199; i++) idle.push(await outsider());
   const gone = once(idle[0].socket, 'close');
   const late = await outsider();
   await gone;
-  late.send('join', { pin, name: 'Late', avatar: 'Crab' });
+  late.send('join', { pin, name: 'Late', avatar: 'crunchy-yell' });
   await late.read('session');
   assert.equal(player.socket.readyState, WebSocket.OPEN);
   assert.equal(idle.filter(c => c.socket.readyState === WebSocket.OPEN).length, 198);
