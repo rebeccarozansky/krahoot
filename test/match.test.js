@@ -302,6 +302,24 @@ test('match: people come and go all the time, and nobody is ever stuck alone', (
   }
 });
 
+test('match: many people coming in at once do not all end up in one group', () => {
+  for (const drop of [true, false]) {
+    const game = begin(drop ? 60 : 4);
+    answer(game);
+    if (drop) {
+      for (const p of game.players) p.online = false;
+      game.arrange(1000);
+      game.arrange(12000);
+    }
+    for (let i = 0; i < 60; i++) {
+      if (drop) game.players[i].online = true;
+      else game.add(`N${i}`, 'crunchy-sit');
+      game.arrange(13000 + i);
+      if (i) checkGroups(game, 4);
+    }
+  }
+});
+
 test('match: on the server, leaving gives the other one a new match at once, and people outside get the page', { timeout: 8000 }, async t => {
   Object.assign(process.env, { PUBLIC_URL: 'https://party.example', PUBLIC_PORT: '0' });
   const server = createGameServer();

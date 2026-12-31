@@ -61,7 +61,7 @@ export function question(s) {
   const mine = s.me ? draft.places : [];
   const left = mine.filter(item => item === null).length;
   const locked = s.me && draft.sent;
-  return `<section class="round order-round q${s.number % 3} ${locked ? 'is-locked' : ''}">
+  return `<section class="round order-round q${s.number % 3} ${locked ? 'is-locked' : ''} ${s.double ? 'is-double' : ''}">
     <div class="question-info">
       <b>Question ${s.number} of ${s.rounds}</b>
       <b><span id="answers">${s.locked}/${s.size}</span> answered</b>

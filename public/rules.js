@@ -81,5 +81,8 @@ export function parseNumber(text) {
   return value <= largest ? value : undefined;
 }
 
+// What a countdown shows: over a minute it is minutes and seconds.
+export const clock = seconds => seconds > 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : `${seconds}`;
+
 const long = new Intl.NumberFormat('en-US', { notation: 'compact', compactDisplay: 'long', maximumFractionDigits: 3 });
 export const formatNumber = value => value >= 1e6 ? long.format(value) : value.toLocaleString('en-US', { maximumFractionDigits: 3 });

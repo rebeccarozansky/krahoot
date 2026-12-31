@@ -3,7 +3,7 @@ import * as order from './order.js';
 import { Sounds } from './music.js';
 import { showStream } from './stream.js';
 import * as match from './match.js';
-import { avatars, durations, packs, parseNumber } from './rules.js';
+import { avatars, clock, durations, packs, parseNumber } from './rules.js';
 
 const $ = selector => document.querySelector(selector);
 const stage = $('main');
@@ -126,11 +126,10 @@ function updateClock() {
   const shown = Math.ceil(left / 1000);
   if (shown !== second && shown > 0 && shown <= 5) sounds.play('tick');
   second = shown;
-  const clock = shown > 60 ? `${Math.floor(shown / 60)}:${String(shown % 60).padStart(2, '0')}` : `${shown}`;
   const digits = timer.querySelector('b');
   // Only when it changes: this runs eight times a second, and a TV is slow.
-  if (digits.textContent !== clock) {
-    digits.textContent = clock;
+  if (digits.textContent !== clock(shown)) {
+    digits.textContent = clock(shown);
     timer.style.setProperty('--remaining', `${left / (game.seconds * 10)}%`);
   }
   drain(timer, left);
@@ -331,7 +330,9 @@ function askToStayAwake() {
 
 function update(next) {
   // An answer that was typed and sent, but went nowhere.
-  const typed = unheard?.type === 'answer' && unheard.text && unheard;
+  let typed = unheard?.type === 'answer' && unheard.text && unheard;
+  // Find your match: a wrong code that did get there. A second time would cost another try.
+  if (['triesLeft', 'pausedUntil'].some(key => game?.me?.[key] !== next.me?.[key])) typed = null;
   const same = game?.pin === next.pin && game.phase === next.phase && game.turn === next.turn;
   const wasPlaying = !!game?.me;
   const more = same && next.size >= game.size;

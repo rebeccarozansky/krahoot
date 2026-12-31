@@ -731,7 +731,7 @@ body:not(.tv) .guest-panel:has(.modes) .roster { max-height: 28svh; margin-botto
 .my-team { --stage: var(--spent); --time: var(--team); --late: var(--team); color: var(--on-team); }
 .my-team .question-info { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
 .my-team .question-info > b + b { align-self: center; }
-.my-team .team-name { font-size: min(12.8vw, 110px); white-space: nowrap; }
+.my-team .team-name { font-size: min(11.8vw, 110px); white-space: nowrap; }
 .my-team #timer { grid-area: 1 / 2; min-width: 0; justify-self: end; font-size: 52px; }
 .my-team mark { background: var(--ink); color: var(--yellow); justify-self: end; }
 .my-team .question-card { flex: none; }
@@ -856,7 +856,12 @@ body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
   #connection { left: auto; right: 12px; transform: none; display: grid; align-content: center; min-height: 44px; max-width: calc(100vw - 134px); padding: 4px 10px; font-stretch: 75%; line-height: 1.1; }
   body:has(#connection:not([hidden])) .tools { visibility: hidden; }
 }
-@media (max-width: 360px) { .game-pin b { font-size: 27px; } }
+@media (max-width: 360px) {
+  .game-pin b { font-size: 27px; }
+  .settings select { padding-inline: 10px; font-stretch: 75%; }
+  #nav:has(.show-on-tv) [data-action=exit] { padding: 0 9px; white-space: nowrap; }
+  #nav:has(.show-on-tv) [data-action=exit] svg { display: none; }
+}
 
 /* Coming back */
 .asking .tools { display: none; }
@@ -1040,7 +1045,8 @@ body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
 #stream.full { width: 100%; height: 720px; }
 .with-banner #stream.full { height: 576px; }
 /* The video has the TV busy enough: no confetti, no blinking, still pictures. Nothing moves behind a full screen. */
-.with-stream :is(.confetti, .photo img[data-use=moving]) { display: none; }
+/* Only pictures with their still behind them, in a style attribute: see avatar(). Crunchy has just the one. */
+.with-stream :is(.confetti, .photo[style] img[data-use=moving]) { display: none; }
 .with-stream .eyes { animation: none; }
 .stream-full main { visibility: hidden; }
 .stream-full main, .stream-full main :is(*, ::before, ::after) { animation: none; }

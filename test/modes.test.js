@@ -501,6 +501,38 @@ test('when everybody drops at once, the game waits for them', { timeout: 5000 },
   assert.equal((await host.read('state', s => s.phase === 'lobby')).mode, 'last');
 });
 
+// Four phones past the questions of Find your match, each with its match.
+async function matched(t) {
+  const game = await room(t, await serve(t), ['A', 'B', 'C', 'D']);
+  game.host.send('start', { mode: 'match' });
+  for (const phone of game.phones) phone.send('survey', { turn: (await phone.read('state', s => s.phase === 'survey')).turn, answers: {} });
+  for (const phone of game.phones) phone.me = (await phone.read('state', isQuestion)).me;
+  return game;
+}
+
+test('match: whoever comes in has a match in the first thing they hear', { timeout: 5000 }, async t => {
+  const { back } = await matched(t);
+  const late = await back('join', { name: 'Late', avatar: 'crunchy-nose' });
+  const { me } = await late.read('state');
+  assert.equal(me.mates?.length > 0, true);
+  assert.match(me.code, /^\d\d$/);
+});
+
+test('match: when everybody drops at once, the first one back does not end the game', { timeout: 5000 }, async t => {
+  const { host, phones, back } = await matched(t);
+  host.send('reveal', { turn: (await host.read('state', isQuestion)).turn });
+  const { turn } = await host.read('state', s => s.phase === 'results');
+  for (const { socket } of phones) socket.terminate();
+  for (let i = 0; i < 20; i++) await pause();
+  t.mock.timers.tick(10000);
+  const a = await back('resume', { token: phones[0].token });
+  assert.equal((await a.read('state')).phase, 'results');
+  // Somebody they haven't met.
+  const c = phones.slice(1).find(p => p.me.id !== phones[0].me.mates[0].id);
+  await back('resume', { token: c.token });
+  assert.equal((await a.read('state', s => s.turn > turn || s.phase === 'podium')).phase, 'question');
+});
+
 test('teams: the last vote shortens the round, and the old timer does not end the next one', { timeout: 5000 }, async t => {
   const { host, phones: [a, b] } = await room(t, await serve(t), ['A', 'B']);
   host.send('start', { mode: 'teams', length: 3, seconds: 15 });

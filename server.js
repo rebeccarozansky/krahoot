@@ -408,6 +408,8 @@ class Room {
   publishSoon(member) {
     this.checkDeserted();
     if (this.held && !this.isDeserted) return this.publish();
+    // Before anyone hears anything, or someone who has just come in would have no match yet.
+    this.game.arrange(Date.now());
     if (member) this.tell(member);
     this.changed = true;
     this.soon ??= later(() => {
@@ -434,10 +436,10 @@ class Room {
     this.publishSoon();
   }
 
-  // There are people in the game, and none of them are connected.
+  // There are people in the game, and none of them are connected, or too few for this game.
   get isDeserted() {
     const people = this.game.players.filter(p => !p.bot);
-    return people.length > 0 && !people.some(p => p.online);
+    return people.length > 0 && people.filter(p => p.online).length < (this.game.quorum ?? 1);
   }
 
   checkDeserted() {

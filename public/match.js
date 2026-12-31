@@ -57,7 +57,7 @@ const news = { moved: 'Your match had to go. Here is a new one.', joined: 'Someo
 function looking(s) {
   const { mates, code, triesLeft, pausedUntil } = s.me;
   if (!mates.length) return `<div class="nobody">${eyes()}<h1>Nobody is free right now</h1><p>You get a match as soon as somebody is.</p></div>`;
-  return `<p class="match-title">${news[s.me.news] ?? (mates.length > 1 ? 'You are a group of three. Find either one.' : 'Go and find')}</p>
+  return `<p class="match-title">${s.me.news === 'moved' && mates.length > 1 ? 'Your match had to go. Find either of these.' : news[s.me.news] ?? (mates.length > 1 ? 'You are a group of three. Find either one.' : 'Go and find')}</p>
     <div class="mates ${mates.length > 1 ? 'two' : ''}">${mates.map(person).join('')}</div>
     <div class="codes">
       <p>Your code<b>${code}</b></p>

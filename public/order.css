@@ -76,7 +76,9 @@ main:not(.still) .order-results .totals ol { animation: appear .4s 5.3s backward
 /* On the TV */
 .tv .order-round { padding-bottom: 32px !important; }
 .tv .order-round .question-card { flex: 1; display: flex; justify-content: center; margin: 0; }
-.tv .order-round .question-card h1 { font-size: min(calc(var(--fit) * 600px), calc(var(--word) * 1900px), 104px); }
+.tv .order-round .question-card h1 { font-size: min(calc(var(--fit) * 570px), calc(var(--word) * 1900px), 96px); }
+.tv .is-double .question-card h1 { font-size: min(calc(var(--fit) * 420px), 64px); }
+.tv .is-double .hint { margin-top: 10px; }
 .tv .order-ends { gap: 16px; margin-top: 10px; font-size: 48px; }
 .tv .order-ends b { width: 58px; height: 58px; font-size: 38px; }
 .tv .order-ends i { height: 8px; margin-right: 14px; }

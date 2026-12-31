@@ -1,4 +1,4 @@
-import { durations, lengths, modes, packs } from './rules.js';
+import { clock, durations, lengths, modes, packs } from './rules.js';
 
 const $ = selector => document.querySelector(selector);
 const saved = 'krahoot-admin';
@@ -217,7 +217,7 @@ function render() {
 }
 
 function tick() {
-  if (['survey', 'question'].includes(state?.phase)) text($('#clock'), String(Math.max(0, Math.ceil((deadline - performance.now()) / 1000))));
+  if (['survey', 'question'].includes(state?.phase)) text($('#clock'), clock(Math.max(0, Math.ceil((deadline - performance.now()) / 1000))));
 }
 
 function showVolume() {

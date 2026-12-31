@@ -52,7 +52,7 @@ async function open(t, file, { session, draft } = {}) {
     get socket() { return sockets.at(-1); },
     connected() { page.socket.readyState = 1; page.socket.onopen(); },
     get: message => page.socket.onmessage({ data: JSON.stringify(message) }),
-    submit: id => heard.submit({ preventDefault() {}, target: { id } }),
+    submit: id => heard.submit({ preventDefault() {}, target: { id, reset() {} } }),
     click: action => heard.click({ target: { closest: () => ({ dataset: { action } }) } }),
   };
   page.connected();
@@ -156,11 +156,43 @@ test('the admin has no points buttons where the server refuses points', async t 
 // Most Chromecasts run Chrome 90. One rule or call it doesn't know, and the TV shows a broken screen or none.
 test('the TV page uses nothing newer than Chrome 90', async () => {
   const read = file => readFile(new URL(`../public/${file}`, import.meta.url), 'utf8');
-  for (const file of ['main.js', 'views.js', 'stream.js', 'music.js', 'rules.js']) {
+  for (const file of ['main.js', 'views.js', 'order.js', 'match.js', 'stream.js', 'music.js', 'rules.js']) {
     assert.doesNotMatch(await read(file), /Object\.hasOwn\(|Object\.groupBy|structuredClone|\.(at|findLast|toSorted|toReversed|toSpliced|with)\(|static \{/, file);
   }
-  const css = (await read('style.css')).replace(/\/\*[^]*?\*\//g, '');
-  const forTv = css.match(/[^{}]+(?=\{)/g).filter(rule => /\.tv\b|\.with-|\.stream-full/.test(rule.replaceAll(':not(.tv)', '')));
-  assert.ok(forTv.length > 100);
+  const css = async file => (await read(file)).replace(/\/\*[^]*?\*\//g, '');
+  const rules = text => text.match(/[^{}]+(?=\{)/g);
+  const forTv = rules(await css('style.css')).filter(rule => /\.tv\b|\.with-|\.stream-full/.test(rule.replaceAll(':not(.tv)', '')));
+  // In a game's own file every rule can matter to the TV, except the ones for small screens and for the host's lobby.
+  for (const file of ['order.css', 'match.css']) {
+    const text = await css(file);
+    assert.doesNotMatch(text, /\d[dsl]v[hw]\b|@layer|@container|color-mix|[{;\s](translate|scale|rotate|accent-color):/, file);
+    const own = rules(text.replace(/@media \(max-[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '')).filter(rule => !rule.includes('.settings'));
+    assert.ok(own.length > 50, file);
+    forTv.push(...own);
+  }
+  assert.ok(forTv.length > 200);
   assert.deepEqual(forTv.filter(rule => /:has\(/.test(rule)), []);
+});
+
+const finding = me => ({
+  type: 'state', mode: 'match', phase: 'question', pin: '123456', turn: 2, size: 4, number: 1, rounds: 3, seconds: 150, now: 0, endsAt: 150000, hostOnline: true,
+  pairs: { found: 0, of: 2 }, latest: [],
+  me: { id: 7, name: 'Bob', avatar: 'crunchy-sit', score: 0, code: '11', triesLeft: 3, pausedUntil: 0, mates: [{ name: 'Ann', avatar: 'crunchy-sit', common: [] }], ...me },
+});
+for (const [what, triesLeft, times] of [['a wrong code that got there is not sent again, which would cost a try', 2, 0], ['a code that got lost is sent again', 3, 1]]) {
+  test(what, async t => {
+    const page = await open(t, 'main.js', { session });
+    page.get(finding());
+    globalThis.FormData = class { *[Symbol.iterator]() { yield ['answer', '22']; } };
+    page.submit('answer-form');
+    t.mock.timers.tick(4100);
+    page.connected();
+    page.get(finding({ triesLeft }));
+    assert.equal(page.socket.sent.filter(message => message.type === 'answer').length, times);
+  });
+}
+
+test('a clock over a minute shows minutes', async () => {
+  const { clock } = await import('../public/rules.js');
+  assert.deepEqual([150, 61, 60, 9].map(clock), ['2:30', '1:01', '60', '9']);
 });

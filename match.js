@@ -58,6 +58,8 @@ export function pairUp(people, value) {
 export class MatchGame extends Game {
   mode = 'match';
   grace = grace;
+  // With fewer people here than this, the game waits: one person can't be matched.
+  quorum = 2;
   // Player to answers. Only what two people in a group have in common ever leaves this object, and only to them.
   #answers = new Map();
   // How many gave each answer.
@@ -225,7 +227,7 @@ export class MatchGame extends Game {
     const groups = new Set(this.players.filter(p => p !== player && p.online && p.bot === player.bot).map(p => this.#seats.get(p).group));
     const cost = group => {
       const people = group.filter(p => p !== player && !p.gone);
-      return people.filter(p => this.haveMet(p, player)).length * 1000 + (people.length > 2 ? 100 : people.length > 1 ? 10 : 0)
+      return people.filter(p => this.haveMet(p, player)).length * 1000 + (people.length > 2 ? people.length * 50 : people.length > 1 ? 10 : 0)
         + (people.every(p => this.#seats.get(p).found) ? 5 : 0) - Math.max(...people.map(p => this.likeness(p, player))) / 100;
     };
     const [old] = [...groups].map(group => ({ group, cost: cost(group) })).sort((a, b) => a.cost - b.cost);
@@ -234,7 +236,16 @@ export class MatchGame extends Game {
     const had = seat.matched.size > 0;
     seat.group = seat.group.filter(p => p !== player);
     for (const p of seat.group) this.#seats.get(p).group = seat.group;
-    const others = old.group.filter(p => p !== player && !p.gone);
+    let others = old.group.filter(p => p !== player && !p.gone);
+    // Four is enough: one of them goes with the new one instead.
+    if (others.length > 3) {
+      const rank = p => (this.#seats.get(p).found ? 2 : 0) + (this.haveMet(p, player) ? 1 : 0);
+      const [one] = others.toSorted((a, b) => rank(a) - rank(b));
+      const rest = others.filter(p => p !== one);
+      for (const p of rest) this.#seats.get(p).group = rest;
+      old.group = old.group.filter(p => !rest.includes(p));
+      others = [one];
+    }
     // Those who are gone stay behind, and get a new group when they come back.
     const group = [...others, player];
     for (const p of old.group) if (!group.includes(p)) this.#seats.get(p).group = [p];
