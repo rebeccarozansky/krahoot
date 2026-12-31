@@ -66,6 +66,13 @@ def main(arg, only_if=None):
             time.sleep(2)
         dash = DashCastController()
         cast.register_handler(dash)
+        cast.start_app(APP_DASHCAST)
+        # An address sent before DashCast is listening is lost, and the TV would stay on DashCast's own screen.
+        for _ in range(20):
+            if dash.namespace in cast.status.namespaces:
+                break
+            time.sleep(0.5)
+        time.sleep(1)
         # force: replace DashCast's https page with ours. Inside its frame, an http page would be blocked.
         dash.load_url(arg, force=True)
         # Launching happens in the background. Nothing dependable comes back from the TV:
