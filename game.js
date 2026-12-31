@@ -126,6 +126,9 @@ export class Game {
     return this.index === this.deck.length - 1;
   }
 
+  // Called when somebody may have come or gone.
+  arrange() {}
+
   // What a phone sent. Throws if it doesn't fit.
   take(player, msg, now) {
     this.lock(player, msg.text, now);

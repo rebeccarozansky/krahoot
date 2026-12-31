@@ -1,5 +1,6 @@
 import { avatars, creatures, crunchy, durations, formatNumber, has, lengths, memes, modes, nameLimit, packs, parseNumber, picture, placePoints, tiers } from './rules.js';
 import * as order from './order.js';
+import * as match from './match.js';
 
 const paths = {
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.4 9a2.7 2.7 0 1 1 4.2 2.25Q12 12 12 13.7M12 17h.01"/>',
@@ -26,7 +27,7 @@ export const score = points => points.toLocaleString('en-US');
 const formatPin = pin => `${pin.slice(0, 3)} ${pin.slice(3)}`;
 // An address too long for its line breaks after a dot.
 const address = link => escapeText(new URL(link).host).replaceAll('.', '.<wbr>');
-const button = (action, label, style = 'button primary') =>
+export const button = (action, label, style = 'button primary') =>
   `<button type="button" class="${style}" data-action="${action}">${label}</button>`;
 
 // Pictures that didn't load.
@@ -59,14 +60,14 @@ export const fit = text => `--fit:${(1 / Math.sqrt(Math.max(text.length, 5))).to
   (1 / Math.max(4, ...text.split(/[\s-]+/).map(width))).toFixed(3)};--line:${(1 / Math.max(4, width(text))).toFixed(3)}`;
 
 // The o's of the logo. Every step of the scale has a pair, looking its own way.
-const eyes = (i = 0) => {
+export const eyes = (i = 0) => {
   const [x, y] = [[7, 6], [-8, 4], [6, -8], [-6, -7]][i % 4];
   // The blink is on the outside: Chrome can't animate a drawing without redrawing the page for every frame.
   return `<span class="eyes" aria-hidden="true"><svg viewBox="0 0 124 60"><g fill="#fff"><circle cx="30" cy="30" r="30"/><circle cx="94" cy="30" r="30"/></g>
     <g fill="#17091f"><circle cx="${30 + x}" cy="${30 + y}" r="14"/><circle cx="${94 + x}" cy="${30 + y}" r="14"/></g></svg></span>`;
 };
 
-function name(player) {
+export function name(player) {
   return `<span class="player-name">${escapeText(player.name)}</span>${player.bot
     ? `<span title="Bot" class="bot-icon" role="img" aria-label="Bot">${icon('bot', 16)}</span>` : ''}`;
 }
@@ -187,6 +188,7 @@ const modeLines = {
   teams: 'Each team votes on its answer',
   last: 'One wrong answer and you are out',
   order: 'Oldest to newest, smallest to biggest',
+  match: 'Meet who you have the most in common with',
 };
 
 const modeChoice = chosen => `<fieldset class="modes">
@@ -196,7 +198,7 @@ const modeChoice = chosen => `<fieldset class="modes">
       <span><b>${label}</b> ${modeLines[mode]}</span></label>`).join('')}
   </fieldset>`;
 
-const fewest = { classic: 1, room: 3, teams: 2, last: 2, order: 1 };
+const fewest = { classic: 1, room: 3, teams: 2, last: 2, order: 1, match: 4 };
 
 // Why the chosen game can't start yet, or nothing.
 export function missingPlayers(s, mode) {
@@ -302,6 +304,7 @@ export const surveyRange = ({ min, max }) => `Enter a number from ${formatNumber
 
 // Guess the room, before the questions. Whoever has no phone in hand, the TV or a host who only watches, sees how far they are.
 export function survey(s) {
+  if (s.mode === 'match') return match.survey(s);
   return s.draft ? surveyCard(s) : `<section class="round survey-wait">
     <div class="question-info"><b>Guess the room</b>${lateLine(s)}${timer(s)}</div>
     <h1>Secret survey</h1>
@@ -473,6 +476,7 @@ function lastResults(s) {
 }
 
 export function question(s) {
+  if (s.mode === 'match') return match.question(s);
   if (s.mode === 'teams') return teamQuestion(s);
   if (s.mode === 'last') return lastQuestion(s);
   if (s.mode === 'order') return order.question(s);
@@ -548,6 +552,7 @@ function resultNote(s) {
 }
 
 export function results(s) {
+  if (s.mode === 'match') return match.results(s);
   if (s.mode === 'teams') return teamResults(s);
   if (s.mode === 'last') return lastResults(s);
   if (s.mode === 'order') return order.results(s);
@@ -629,6 +634,7 @@ export function podium(s) {
       <div class="runners">${others.map((p, i) =>
         `<div><b>${i + 4}</b> ${avatar(p.avatar)}${name(p)}<strong>${score(p.score)} pts</strong></div>`).join('')}</div>
       ${s.me ? `<p class="placement">You finished <strong>#${s.me.place}</strong> with <strong>${score(s.me.score)} pts</strong></p>` : ''}
+      ${s.me?.met?.length ? match.met(s.me.met) : ''}
       ${finish(s)}
     </section>`;
 }
@@ -644,6 +650,7 @@ export function help() {
       <p><b>${modes.teams}.</b> You're put in a team. Everyone votes on the same question, and your team's top pick is its answer. Later questions are worth more.</p>
       <p><b>${modes.last}.</b> True or false? One wrong answer and you're out, but you can keep playing for fun. The last player left wins.</p>
       <p><b>${modes.order}.</b> Tap four things in order, first to last. You get 250 points for each one in the right place, and up to 200 more for speed if all four are.</p>
+      <p><b>${modes.match}.</b> Tap a few quick answers, then look for the person you have the most in common with. Type in the code on their phone, and you both score.</p>
       <p><b>${modes.classic}.</b> The rarer your answer, the more it's worth. Here is how that one works:</p>
       <p><b>Type a rare answer.</b> Everyone gets the same prompt, like "Name something that beeps." The rarer your answer, the more it's worth. If it's not on the list, try another.</p>
       <p><b>Be the only one.</b> Say the same as someone else and you split the points.</p>
