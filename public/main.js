@@ -1,6 +1,7 @@
 import * as ui from './views.js';
 import { Sounds } from './music.js';
 import { showStream } from './stream.js';
+import * as match from './match.js';
 import { avatars, durations, packs, parseNumber } from './rules.js';
 
 const $ = selector => document.querySelector(selector);
@@ -101,9 +102,10 @@ function updateClock() {
   const shown = Math.ceil(left / 1000);
   if (shown !== second && shown > 0 && shown <= 5) sounds.play('tick');
   second = shown;
-  timer.querySelector('b').textContent = shown;
+  timer.querySelector('b').textContent = shown > 60 ? `${Math.floor(shown / 60)}:${String(shown % 60).padStart(2, '0')}` : shown;
   timer.style.setProperty('--remaining', `${left / (game.seconds * 10)}%`);
   timer.classList.toggle('hurry', left <= 5000);
+  if (game.mode === 'match') match.tick(game, left);
   // Better half a survey than none.
   if (left < 1500 && game.draft && !game.draft.done) finishSurvey();
 }
@@ -267,13 +269,14 @@ function update(next) {
   if (reconnected && secret?.done && !game.me.surveyed) sendSurvey();
   reconnected = false;
   hadTv ||= !!game.onTv;
+  match.stayAwake(game.mode === 'match' && game.phase === 'question' && !!game.me);
   quieten();
   showNavigation(game.phase);
   if (!same && game.phase !== 'lobby') sounds.play(game.phase === 'survey' ? 'question' : game.phase);
   else if (game.me?.answer && !hadAnswer) sounds.play('locked');
   if (!same || wasPlaying !== !!game.me) {
     show();
-  } else if (game.phase === 'survey' || game.phase === 'question' && game.options) {
+  } else if (game.phase === 'survey' || game.phase === 'question' && (game.options || game.mode === 'match')) {
     if (changed && dialog.open) dialog.close();
     repaint();
   } else if (changed) {
@@ -526,6 +529,8 @@ document.addEventListener('submit', event => {
       break;
     case 'answer-form':
       send('answer', { turn: game.turn, text: data.answer.trim() });
+      // Right or wrong, the next code is another one.
+      if (game.mode === 'match') form.reset();
       break;
   }
 });
@@ -601,6 +606,7 @@ document.addEventListener('click', async event => {
       break;
     case 'vote': vote(Number(button.dataset.choice)); break;
     case 'yes': case 'no': answerSurvey(action === 'yes'); break;
+    case 'pick': answerSurvey(Number(button.dataset.choice)); break;
     case 'skip': answerSurvey(null); break;
     case 'previous': moveSurvey(-1); break;
     case 'reveal': case 'next': send(action, { turn: game.turn }); break;

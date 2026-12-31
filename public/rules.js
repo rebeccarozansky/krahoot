@@ -7,7 +7,7 @@ export const tiers = [
 ];
 
 // What `start` can carry as its mode. Without one it is 'classic'.
-export const modes = { classic: 'Rare answers', room: 'Guess the room', teams: 'Team trivia', last: 'Last one standing' };
+export const modes = { classic: 'Rare answers', room: 'Guess the room', teams: 'Team trivia', last: 'Last one standing', match: 'Find your match' };
 
 export const lengths = [3, 5, 10];
 // See deal() in questions.js. New Year and North Carolina are topics there, Closest guess is every number question.

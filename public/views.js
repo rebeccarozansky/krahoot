@@ -1,4 +1,5 @@
 import { avatars, creatures, crunchy, durations, formatNumber, lengths, memes, modes, nameLimit, packs, parseNumber, picture, placePoints, tiers } from './rules.js';
+import * as match from './match.js';
 
 const paths = {
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.4 9a2.7 2.7 0 1 1 4.2 2.25Q12 12 12 13.7M12 17h.01"/>',
@@ -21,11 +22,11 @@ export const icon = (name, size = 22) => `<svg width="${size}" height="${size}" 
 export const escapeText = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 
-const score = points => points.toLocaleString('en-US');
+export const score = points => points.toLocaleString('en-US');
 const formatPin = pin => `${pin.slice(0, 3)} ${pin.slice(3)}`;
 // An address too long for its line breaks after a dot.
 const address = link => escapeText(new URL(link).host).replaceAll('.', '.<wbr>');
-const button = (action, label, style = 'button primary') =>
+export const button = (action, label, style = 'button primary') =>
   `<button type="button" class="${style}" data-action="${action}">${label}</button>`;
 
 // Pictures that didn't load.
@@ -52,17 +53,17 @@ export function replaceMissing(img) {
 }
 
 // Sizes for text that fills its block: --fit from the amount of text, --word from the longest word (M and W are wide).
-const fit = text => `--fit:${(1 / Math.sqrt(Math.max(text.length, 5))).toFixed(3)};--word:${
+export const fit = text => `--fit:${(1 / Math.sqrt(Math.max(text.length, 5))).toFixed(3)};--word:${
   (1 / Math.max(4, ...text.split(/[\s-]+/).map(word => word.length + (word.match(/[mw]/gi)?.length ?? 0) * .45))).toFixed(3)}`;
 
 // The o's of the logo. Every step of the scale has a pair, looking its own way.
-const eyes = (i = 0) => {
+export const eyes = (i = 0) => {
   const [x, y] = [[7, 6], [-8, 4], [6, -8], [-6, -7]][i % 4];
   return `<svg class="eyes" viewBox="0 0 124 60" aria-hidden="true"><g fill="#fff"><circle cx="30" cy="30" r="30"/><circle cx="94" cy="30" r="30"/></g>
     <g fill="#17091f"><circle cx="${30 + x}" cy="${30 + y}" r="14"/><circle cx="${94 + x}" cy="${30 + y}" r="14"/></g></svg>`;
 };
 
-function name(player) {
+export function name(player) {
   return `<span class="player-name">${escapeText(player.name)}</span>${player.bot
     ? `<span title="Bot" class="bot-icon" role="img" aria-label="Bot">${icon('bot', 16)}</span>` : ''}`;
 }
@@ -181,6 +182,7 @@ const modeLines = {
   room: 'How well do you know everyone here?',
   teams: 'Each team votes on its answer',
   last: 'One wrong answer and you are out',
+  match: 'Meet who you have the most in common with',
 };
 
 const modeChoice = chosen => `<fieldset class="modes">
@@ -190,7 +192,7 @@ const modeChoice = chosen => `<fieldset class="modes">
       <span><b>${label}</b> ${modeLines[mode]}</span></label>`).join('')}
   </fieldset>`;
 
-const fewest = { classic: 1, room: 3, teams: 2, last: 2 };
+const fewest = { classic: 1, room: 3, teams: 2, last: 2, match: 4 };
 
 // Why the chosen game can't start yet, or nothing.
 export function missingPlayers(s, mode) {
@@ -286,16 +288,17 @@ function answerArea(s) {
   </form>`;
 }
 
-const plural = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-const lateLine = s => s.tv ? `<p class="late">Join at <b>${address(s.link)}</b><br>with PIN <b>${formatPin(s.pin)}</b></p>` : '';
-const timer = s => `<span id="timer" role="timer" aria-label="Seconds remaining"><b>${s.seconds}</b></span>`;
+export const plural = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+export const lateLine = s => s.tv ? `<p class="late">Join at <b>${address(s.link)}</b><br>with PIN <b>${formatPin(s.pin)}</b></p>` : '';
+export const timer = s => `<span id="timer" role="timer" aria-label="Seconds remaining"><b>${s.seconds}</b></span>`;
 const endButton = s => s.host ? button('reveal', 'End question', 'tool') : '';
-const meLine = (s, text) => s.me ? `<div class="my-score">${avatar(s.me.avatar)} ${name(s.me)} <b>${text}</b></div>` : '';
+export const meLine = (s, text) => s.me ? `<div class="my-score">${avatar(s.me.avatar)} ${name(s.me)} <b>${text}</b></div>` : '';
 
 export const surveyRange = ({ min, max }) => `Enter a number from ${formatNumber(min)} to ${formatNumber(max)}`;
 
 // Guess the room, before the questions. Whoever has no phone in hand, the TV or a host who only watches, sees how far they are.
 export function survey(s) {
+  if (s.mode === 'match') return match.survey(s);
   return s.draft ? surveyCard(s) : `<section class="round survey-wait">
     <div class="question-info"><b>Guess the room</b>${lateLine(s)}${timer(s)}</div>
     <h1>Secret survey</h1>
@@ -403,7 +406,7 @@ function teamResults(s) {
   </section>`;
 }
 
-const proceed = (s, last, next = 'question') => `${s.host ? button('next', last ? 'Show podium' : `Next ${next}`, 'button primary proceed') : ''}
+export const proceed = (s, last, next = 'question') => `${s.host ? button('next', last ? 'Show podium' : `Next ${next}`, 'button primary proceed') : ''}
   ${s.auto ? `<p class="waiting">${last ? 'The podium' : `The next ${next}`} is coming</p>` : s.host ? '' : '<p class="waiting">Waiting for the host</p>'}`;
 
 const standing = alive => `<strong>${alive}</strong> <span>still in</span>`;
@@ -467,6 +470,7 @@ function lastResults(s) {
 }
 
 export function question(s) {
+  if (s.mode === 'match') return match.question(s);
   if (s.mode === 'teams') return teamQuestion(s);
   if (s.mode === 'last') return lastQuestion(s);
   return `<section class="round q${s.number % 3}${s.unit ? ' numbers' : ''}">
@@ -504,14 +508,14 @@ export function updateRound(s) {
   }
 }
 
-function board(kind, title, rows, empty) {
+export function board(kind, title, rows, empty) {
   return `<section class="board ${kind}">
     <h2>${title}</h2>
     ${rows.length ? `<ol>${rows.join('')}</ol>` : `<p class="no-answers">${eyes()}${empty}</p>`}
   </section>`;
 }
 
-const scoreRow = (p, i, s) => `
+export const scoreRow = (p, i, s) => `
   <li class="row ${p.id === s.me?.id ? 'you' : ''}">
     <span class="rank">${i + 1}</span>${avatar(p.avatar)}
     <div class="row-details"><span>${name(p)}</span></div>
@@ -541,6 +545,7 @@ function resultNote(s) {
 }
 
 export function results(s) {
+  if (s.mode === 'match') return match.results(s);
   if (s.mode === 'teams') return teamResults(s);
   if (s.mode === 'last') return lastResults(s);
   const last = s.number === s.rounds;
@@ -621,6 +626,7 @@ export function podium(s) {
       <div class="runners">${others.map((p, i) =>
         `<div><b>${i + 4}</b> ${avatar(p.avatar)}${name(p)}<strong>${score(p.score)} pts</strong></div>`).join('')}</div>
       ${s.me ? `<p class="placement">You finished <strong>#${s.me.place}</strong> with <strong>${score(s.me.score)} pts</strong></p>` : ''}
+      ${s.me?.met?.length ? match.met(s.me.met) : ''}
       ${finish(s)}
     </section>`;
 }
@@ -631,10 +637,11 @@ export function help() {
   return `<h2 id="dialog-title">How to play</h2>
     <div class="instructions">
       <p><b>Get together.</b> Scan the QR code on the TV, or type in the game PIN.</p>
-      <p>The host picks one of four games.</p>
+      <p>The host picks one of five games.</p>
       <p><b>${modes.room}.</b> Answer a short secret survey about yourself, then guess the numbers for everyone here, like the average age. Only totals are shown.</p>
       <p><b>${modes.teams}.</b> You're put in a team. Everyone votes on the same question, and your team's top pick is its answer. Later questions are worth more.</p>
       <p><b>${modes.last}.</b> True or false? One wrong answer and you're out, but you can keep playing for fun. The last player left wins.</p>
+      <p><b>${modes.match}.</b> Tap a few quick answers, then look for the person you have the most in common with. Type in the code on their phone, and you both score.</p>
       <p><b>${modes.classic}.</b> The rarer your answer, the more it's worth. Here is how that one works:</p>
       <p><b>Type a rare answer.</b> Everyone gets the same prompt, like "Name something that beeps." The rarer your answer, the more it's worth. If it's not on the list, try another.</p>
       <p><b>Be the only one.</b> Say the same as someone else and you split the points.</p>

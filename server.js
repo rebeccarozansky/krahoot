@@ -15,7 +15,7 @@ import { avatars, memes, picture } from './public/rules.js';
 const pictures = new Set([...avatars.map(id => picture(id)), ...Object.keys(memes).map(id => picture(id, true))]);
 
 // All that people outside the Wi-Fi can do. Anything not listed here is refused.
-const outsideFiles = new Set(['/', '/index.html', '/style.css', '/main.js', '/views.js', '/music.js', '/rules.js', '/stream.js',
+const outsideFiles = new Set(['/', '/index.html', '/style.css', '/main.js', '/views.js', '/music.js', '/rules.js', '/stream.js', '/match.js', '/match.css',
   '/avatars.svg', '/icon.svg', '/logo.svg', '/archivo.woff2', ...pictures]);
 const outsideActions = new Set(['lookup', 'join', 'resume', 'peek', 'answer', 'survey', 'leave']);
 
@@ -378,6 +378,7 @@ class Room {
     this.checkDeserted();
     // Goes on where it stopped, and publishes that.
     if (this.held && !this.isDeserted) return this.held();
+    this.game.arrange(Date.now());
     const onTv = this.tv.room === this && this.tv.screens.size > 0;
     for (const member of this.members.values()) {
       if (!member.socket) continue;
@@ -404,7 +405,7 @@ class Room {
       }, patience);
     }
     // The timer is gone with the round.
-    if (this.game.open) this.timers.push(setTimeout(() => this.settle(), blink));
+    if (this.game.open) this.timers.push(setTimeout(() => this.settle(), this.game.grace ?? blink));
     this.publish();
   }
 
@@ -459,7 +460,8 @@ class Room {
     member.socket.member = null;
     member.socket = null;
     Object.assign(member, { left: true, goneAt: Date.now() });
-    member.player.online = false;
+    // Gone for good as far as arrange() is concerned, unlike a phone that lost its connection.
+    Object.assign(member.player, { online: false, awayAt: -Infinity });
     this.sweep();
     this.settle();
   }
@@ -499,6 +501,7 @@ class Room {
   // After someone answered or went away: the round is over once nobody is left to wait for.
   settle() {
     const { game } = this;
+    game.arrange(Date.now());
     if (game.open && game.allLocked && !this.isDeserted) {
       const before = game.endsAt;
       const end = game.closeAt(Date.now());
