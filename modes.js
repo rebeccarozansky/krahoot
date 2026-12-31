@@ -2,6 +2,7 @@ import { Game, check, identity } from './game.js';
 import { OrderGame } from './order-game.js';
 import { draw, shuffle } from './questions.js';
 import { MatchGame } from './match.js';
+import { own } from './own.js';
 import { durations, lengths } from './public/rules.js';
 import { statements } from './statements.js';
 import { survey } from './survey.js';
@@ -232,13 +233,17 @@ class ChoiceGame extends Game {
 export class TeamGame extends ChoiceGame {
   mode = 'teams';
 
-  start(length, seconds, now) {
+  start(length, seconds, now, pack) {
     this.ready();
     checkMenu(length, seconds);
     const here = online(this.players);
     check(here.length >= 2, 'Team trivia needs at least 2 players.');
     const { levels, worth } = ladders[length];
-    const deck = climb(trivia, levels, this.used).map(({ prompt, options, correct }) => {
+    // Your own questions have no levels, so they come in the order they were written.
+    const chosen = own.name && pack === own.name
+      ? draw(own.questions, Math.min(length, own.questions.length), this.used).sort((a, b) => own.questions.indexOf(a) - own.questions.indexOf(b))
+      : climb(trivia, levels, this.used);
+    const deck = chosen.map(({ prompt, options, correct }) => {
       const mixed = shuffle([...options]);
       return { prompt, options: mixed, correct: mixed.indexOf(options[correct]) };
     });

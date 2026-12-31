@@ -164,7 +164,7 @@ dd { font-size: 20px; font-weight: 850; overflow-wrap: anywhere; }
 [role=switch]:checked::after { left: auto; right: 3px; background: var(--page); }
 #settings { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 8px; }
 #settings label { display: grid; gap: 4px; }
-#modes, #settings label:has([name=pack]) { grid-column: 1 / -1; }
+#modes, #settings label:has([name=pack], [name=own]) { grid-column: 1 / -1; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
 legend { position: absolute; clip-path: inset(50%); }
 #modes label { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }

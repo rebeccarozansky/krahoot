@@ -7,6 +7,7 @@ import { Game } from '../game.js';
 import { startGame } from '../modes.js';
 import { statements } from '../statements.js';
 import { survey } from '../survey.js';
+import { own } from '../own.js';
 import { trivia } from '../trivia.js';
 import { createGameServer } from '../server.js';
 
@@ -54,6 +55,26 @@ test('the menu is checked, and a game that cannot start leaves the lobby as it w
   assert.equal(lobby.used.size, 0);
   assert.deepEqual([lobby.phase, lobby.turn, lobby.players[0].team], ['lobby', 0, undefined]);
   assert.equal(start(undefined)().mode, 'classic');
+});
+
+test('teams: questions of your own come in their order, only when chosen', t => {
+  useOnly(t, trivia, ...quiz);
+  useOnly(t, own.questions, ...Array.from({ length: 6 }, (_, n) => ({ prompt: `Own${n}`, options: ['x', 'y', 'z'], correct: 1 })));
+  const { name } = own;
+  own.name = 'Smith';
+  t.after(() => { own.name = name; });
+  const start = (length, pack) => {
+    const lobby = new Game();
+    for (const player of ['A', 'B']) lobby.add(player, 'crunchy-sit');
+    return startGame(lobby, { mode: 'teams', length, seconds: 25, pack }, 0);
+  };
+  for (const pack of [undefined, 'Everything', 'Party mix']) assert.ok(start(5, pack).deck.every(q => q.prompt.startsWith('Q')), pack);
+  // Fewer than ten, so the game is shorter.
+  const game = start(10, 'Smith');
+  assert.deepEqual(game.deck.map(q => q.prompt), [0, 1, 2, 3, 4, 5].map(n => `Own${n}`));
+  assert.ok(game.deck.every(q => q.options.length === 3 && q.options[q.correct] === 'y'));
+  const three = start(3, 'Smith').deck.map(q => q.prompt);
+  assert.deepEqual([three.length, three], [3, three.toSorted()]);
 });
 
 test('room: the truths come from the answers, age first, and nobody sees either', t => {

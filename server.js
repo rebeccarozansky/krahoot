@@ -10,6 +10,7 @@ import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Game, check, RuleError } from './game.js';
 import { startGame } from './modes.js';
+import { own } from './own.js';
 import { avatars, picture } from './public/rules.js';
 
 // The only pictures there are, so no path from a visitor reaches the disk.
@@ -181,6 +182,7 @@ class Tv {
       tv: { connected: this.screens.size > 0, casting: this.casting, volume: this.volume, banner: this.banner },
       refused: room?.game.refused ?? [],
       outside: this.outside,
+      own: own.name,
       home: this.address(),
     };
   }

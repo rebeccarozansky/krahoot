@@ -6,7 +6,7 @@ const saved = 'krahoot-admin';
 const games = {
   classic: { about: 'Name something on the list. Rarer answers score more.', uses: ['pack', 'length', 'seconds'], needs: 1 },
   room: { about: "Everyone answers about themselves in secret, then guesses the room's numbers.", uses: ['length', 'seconds'], needs: 3 },
-  teams: { about: 'Up to four teams. The answer most of a team votes for counts.', uses: ['length', 'seconds'], needs: 2 },
+  teams: { about: 'Up to four teams. The answer most of a team votes for counts.', uses: ['own', 'length', 'seconds'], needs: 2 },
   last: { about: "True or false. One wrong answer and you're out.", uses: [], needs: 2 },
   order: { about: 'Four things to put in order, like oldest to newest.', uses: ['length', 'seconds'], needs: 1 },
   match: { about: 'Six quick questions, then people look for someone they have a lot in common with. About 10 minutes.', uses: [], needs: 4 },
@@ -191,6 +191,11 @@ function render() {
   text($('#banner-now'), tv.banner ? `Showing now: ${tv.banner}` : 'No message showing');
   $('#clear').disabled = !tv.banner;
 
+  // Your own questions, if this server has any.
+  if (state.own && !$('#settings [name=own]').length) {
+    options('own', ['Everything', state.own], 'Everything');
+    showSettings();
+  }
   $('#game').hidden = !state.pin;
   $('#auto').checked = state.auto;
   $('#settings').hidden = $('#bot').hidden = phase !== 'lobby';
@@ -348,8 +353,8 @@ function setVolume(value, from) {
 
 $('#main').addEventListener('click', event => {
   const step = event.target.dataset.step;
-  const { mode, pack, length, seconds } = Object.fromEntries(new FormData($('#settings')));
-  send(step, step === 'start' ? { mode, pack, length: Number(length), seconds: Number(seconds) }
+  const { mode, pack, own, length, seconds } = Object.fromEntries(new FormData($('#settings')));
+  send(step, step === 'start' ? { mode, pack: mode === 'teams' ? own : pack, length: Number(length), seconds: Number(seconds) }
     : step === 'reveal' || step === 'next' ? { turn: state.turn } : {}, event.target);
 });
 $('#refused').addEventListener('click', event => {
@@ -411,7 +416,7 @@ const chosenMode = () => $('#modes :checked').value;
 
 function showSettings() {
   for (const select of document.querySelectorAll('#settings select')) {
-    select.parentElement.hidden = !games[chosenMode()].uses.includes(select.name);
+    select.parentElement.hidden = !select.length || !games[chosenMode()].uses.includes(select.name);
   }
 }
 

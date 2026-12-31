@@ -916,6 +916,8 @@ body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
 @media (min-width: 761px) {
   .settings:not(:has([value=classic]:checked)) select { grid-column: auto; }
   .options { grid-template-columns: 1fr 1fr; }
+  /* With three, the last one gets the whole row. */
+  .option:nth-child(3):last-child { grid-column: 1 / -1; }
   .true-false { grid-template-columns: 1fr 1fr; max-height: 260px; }
 }
 
