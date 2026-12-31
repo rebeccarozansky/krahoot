@@ -75,7 +75,7 @@ h1, h2, .answer b, .winner-name, .locked b, .me .player-name {
   overflow-wrap: anywhere;
 }
 /* Numbers are as wide as the font goes. */
-#timer, .game-pin b, .gain strong, .stand > b, .result-note strong, .points, #new-year {
+#timer, .game-pin b, .gain strong, .stand > b, .result-note strong, .points {
   font-weight: 900;
   font-stretch: 125%;
   line-height: .9;
@@ -433,7 +433,7 @@ body:not(.tv) .numbers .scale { --step: 8px; }
 .podium > .waiting { margin-top: 12px; }
 .confetti { pointer-events: none; position: fixed; inset: 0; z-index: 1; overflow: hidden; min-height: 0; padding: 0; background: none; }
 /* It falls behind the names and scores. */
-.podium > :not(.confetti), #new-year > :is(h1, b) { position: relative; z-index: 1; }
+.podium > :not(.confetti) { position: relative; z-index: 1; }
 .confetti i { position: absolute; top: -40px; width: 18px; height: 30px; background: var(--color); animation: fall 3.3s linear calc(var(--delay) + 1.7s) 2 backwards; }
 .confetti i:nth-child(3n) { height: 18px; border-radius: 50%; }
 @keyframes fall { to { transform: translate(-60px, 1200px) rotate(700deg) rotateY(450deg); } }
@@ -464,7 +464,8 @@ dialog .button { width: 100%; }
   font-weight: 800;
   z-index: 5;
 }
-#connection { top: 14px; bottom: auto; }
+/* Small, between the buttons at the top, so it covers no question and no half-typed answer. */
+#connection { top: max(12px, env(safe-area-inset-top)); bottom: auto; max-width: 60vw; padding: 12px 14px; box-shadow: none; font-size: 16px; line-height: 1.2; text-align: center; pointer-events: none; }
 
 /* Small phones */
 @media (max-height: 700px) and (max-width: 760px) {
@@ -661,7 +662,342 @@ dialog .button { width: 100%; }
 .tv .runners strong { margin: 0; grid-column: 3; font-stretch: 100%; }
 .tv .runners .bot-icon { display: none; }
 
-/* The message gets its own strip, so it covers neither the game nor the countdown. */
+/* GAMES: Guess the room, Team trivia, Last one standing. Their TV rules are at the end of this block. */
+.team-name, .true-false > *, .fate > b, .alive-count, .answer-word, .done-count, .survey-wait h1 {
+  font-weight: 900;
+  font-stretch: 62%;
+  line-height: .9;
+  word-spacing: .07em;
+  text-transform: uppercase;
+}
+ul { margin: 0; padding: 0; list-style: none; }
+
+/* Choosing one, in the host's lobby. What a game doesn't use isn't there. */
+.modes { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0; }
+.modes legend { margin-bottom: 8px; font-size: 24px; font-weight: 900; font-stretch: 62%; line-height: 1; text-transform: uppercase; }
+.modes label { position: relative; display: flex; cursor: pointer; }
+.modes input { position: absolute; opacity: 0; }
+.modes span { flex: 1; min-width: 0; padding: 12px 14px; background: #17091f24; border-radius: var(--radius); font-size: 15px; line-height: 1.2; }
+.modes b { display: block; margin-bottom: 4px; font-size: 24px; font-weight: 900; font-stretch: 62%; line-height: .95; text-transform: uppercase; }
+.modes :checked + span { background: var(--ink); color: white; }
+.modes :checked + span b { color: var(--yellow); }
+.modes :focus-visible + span { outline: 4px solid var(--ink); outline-offset: 3px; }
+/* Start still has to be within reach. */
+body:not(.tv) .guest-panel:has(.modes) .roster { max-height: 28svh; margin-bottom: 14px; }
+#start-note { grid-column: 1 / -1; font-weight: 750; line-height: 1.2; }
+#start-note:empty { display: none; }
+.settings:is(:has([value=room]:checked), :has([value=teams]:checked), :has([value=last]:checked)) [name=pack],
+.settings:has([value=last]:checked) select { display: none; }
+
+/* Guess the room: closed eyes, because nobody looks. */
+.survey, .survey-wait { --stage: #a98bff; --time: #c3b0ff; --late: #ff9ac6; }
+.eyes-shut { display: block; --eyes: 104px; }
+.eyes-shut .eyes { animation: none; transform: scaleY(.12); }
+.survey-item { flex: 1; margin-top: 22px; }
+.survey-item h1 { font-size: min(calc(var(--fit) * 300px), calc(var(--word) * 170vw), 80px); text-wrap: balance; }
+.survey.done h1 { margin-top: 18px; font-size: min(17vw, 100px); }
+#survey-form { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; margin-top: 20px; }
+#survey-form input { min-height: 76px; font-size: 34px; font-weight: 900; }
+#survey-form input::placeholder { font-size: 22px; font-stretch: 75%; }
+#survey-form .button { min-height: 69px; }
+#survey-note { grid-column: 1 / -1; margin-top: 10px; min-height: 44px; font-size: 18px; font-weight: 750; }
+.yes-no { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 24px; }
+.yes-no .button { min-height: 150px; font-size: 60px; font-stretch: 62%; text-transform: uppercase; }
+.yes-no .button:first-child { --face: var(--yellow); }
+.survey-ways { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.survey-ways .soft-button { min-height: 52px; font-size: 18px; }
+.secret { margin: 20px calc(max(var(--side), 50vw - 480px) * -1) -28px; padding: 16px max(var(--side), calc(50vw - 480px)); background: var(--ink); color: white; font-size: 17px; line-height: 1.25; }
+.secret + .question-footer { margin: 44px 0 0; }
+.survey-wait > h1 { margin-top: 24px; font-size: min(21vw, 160px); }
+.survey-wait > p { margin-top: 12px; font-size: 20px; max-width: 34em; line-height: 1.2; }
+.done-count { margin-top: auto; padding-top: 24px; font-size: 32px; }
+.done-count strong { font-size: 120px; font-weight: 900; }
+.numbers .truth small { font-size: .7em; font-weight: 700; }
+
+/* Team trivia: the whole phone is the team. */
+.team-pink { --team: var(--pink); --spent: #ff9dc4; --on-team: var(--ink); }
+.team-blue { --team: var(--blue); --spent: #1023a0; --on-team: white; }
+.team-yellow { --team: var(--yellow); --spent: #ffec85; --on-team: var(--ink); }
+.team-green { --team: var(--mint); --spent: #8aeed2; --on-team: var(--ink); }
+.my-team { --stage: var(--spent); --time: var(--team); --late: var(--team); color: var(--on-team); }
+.my-team .question-info { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+.my-team .question-info > b + b { align-self: center; }
+.my-team .team-name { font-size: min(12.8vw, 110px); white-space: nowrap; }
+.my-team #timer { grid-area: 1 / 2; min-width: 0; justify-self: end; font-size: 52px; }
+.my-team mark { background: var(--ink); color: var(--yellow); justify-self: end; }
+.my-team .question-card { flex: none; }
+.my-team .question-card h1 { font-size: min(calc(var(--fit) * 270px), calc(var(--word) * 170vw), 64px); }
+.options { display: grid; gap: 10px; margin-top: 18px; }
+.option { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; justify-content: flex-start; gap: 14px; min-height: 72px; padding: 8px 16px 8px 8px; background: white; color: var(--ink); border-radius: var(--radius); font-size: 21px; font-weight: 800; line-height: 1.1; text-align: left; }
+.option > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.letter { flex: none; display: grid; place-content: center; width: 52px; align-self: stretch; min-height: 52px; background: var(--ink); color: white; border-radius: 9px; font-size: 32px; font-weight: 900; }
+/* The team's votes, as they come in. */
+button.option::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--team); opacity: .45; transform: scaleX(var(--share)); transform-origin: left; transition: transform .25s ease-out; }
+.count { min-width: 1ch; font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums; text-align: right; }
+.option[aria-pressed=true] { background: var(--ink); color: white; }
+.option[aria-pressed=true]::before { background: white; opacity: .25; }
+.option[aria-pressed=true] .letter { background: white; color: var(--ink); }
+.my-team .hint { min-height: 2.4em; font-weight: 750; }
+.my-team .question-footer { margin-top: auto; }
+.team-panels { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.team-panels > li { position: relative; padding: 12px 10px; background: var(--team); color: var(--on-team); border-radius: var(--radius); }
+.team-panels .team-name { display: block; font-size: 26px; }
+.team-panels strong { display: block; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.team-panels span { font-size: 14px; line-height: 1.15; }
+.team-panels .you { outline: 4px solid white; outline-offset: 2px; }
+.team-panels .empty { opacity: .45; }
+.voted::before { content: ''; display: block; height: 8px; margin: 8px 0 6px; border-radius: 4px; background: linear-gradient(currentColor, currentColor) left / calc(var(--share) * 100%) 100% no-repeat, #7f7f7f59; }
+.team-panels .gained { display: block; font-size: 24px; font-weight: 900; }
+.team-show { --stage: #3a0d8f; --time: #7a2bff; --late: #d0174a; color: white; }
+.team-show mark { background: var(--yellow); color: var(--ink); justify-self: start; }
+.team-show .question-card { flex: none; }
+.team-show .team-panels { margin-top: 20px; }
+
+/* First what every team said, then the right answer, then the points. */
+.team-results { --stage: #3a0d8f; --answer: 2.7s; }
+.team-results .result-note { background: var(--team); color: var(--on-team); }
+.team-results .result-note .team-name { margin-bottom: 14px; font-size: min(18vw, 110px); }
+.team-results .result-note strong { font-size: min(24vw, calc(116vw / var(--chars)), 130px); animation: none; }
+.result-note b { overflow-wrap: anywhere; }
+.reveal .verdict { animation: slam .35s var(--answer) cubic-bezier(.2, .8, .3, 1) backwards; }
+.right .letter { background: var(--ink); color: var(--mint); }
+.reveal .option { min-height: 64px; }
+.option small { display: block; margin-top: 3px; font-size: 15px; font-weight: 700; }
+.reveal .right { background: var(--mint); animation: light .3s var(--answer) backwards; }
+.reveal .wrong { background: #ffffff2e; color: white; animation: light .3s var(--answer) backwards; }
+.reveal .right :is(.letter svg, small) { animation: appear .3s var(--answer) backwards; }
+@keyframes light { from { background: white; color: var(--ink); } }
+@keyframes appear { from { opacity: 0; } }
+.option .picks { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+/* A long answer keeps the whole line, and the teams go under it. */
+body:not(.tv) .option:has(.picks > *) { flex-wrap: wrap; }
+body:not(.tv) .option:has(.picks > *) > span:not(.picks) { flex-basis: calc(100% - 66px); }
+body:not(.tv) .picks:not(:empty) { flex-basis: 100%; }
+.picks b { padding: 5px 9px; background: var(--team); color: var(--on-team); border: 2px solid white; border-radius: 8px; font-size: 15px; font-weight: 850; animation: pop .3s calc(.4s + var(--order) * .5s) cubic-bezier(.2, .8, .3, 1.5) backwards; }
+.reveal .team-panels { margin-top: 20px; }
+.reveal .gained { animation: slam .35s calc(var(--answer) + .7s) cubic-bezier(.2, .8, .3, 1) backwards; }
+
+/* Last one standing: dark, and the red runs out. */
+.last-round { --stage: var(--ink); --time: #c4123f; --late: #ec1c3c; color: white; }
+.last-round.is-out { --stage: #3a2a45; --time: #6b4c80; --late: #8a5a9e; }
+.fate { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px calc(max(var(--side), 50vw - 480px) * -1) 0; padding: 12px max(var(--side), calc(50vw - 480px)) 10px; background: var(--mint); color: var(--ink); font-weight: 750; line-height: 1.15; text-align: right; }
+.fate > b { flex: none; font-size: 44px; }
+.is-out .fate { background: white; }
+.last-round .question-card { flex: none; }
+.last-round .question-card h1 { font-size: min(calc(var(--fit) * 290px), calc(var(--word) * 170vw), 70px); }
+.last-foot { flex: 1; display: flex; flex-direction: column; margin-top: 20px; }
+.true-false { flex: 1; display: grid; gap: 14px; min-height: 200px; max-height: 420px; }
+.true-false > * { font-size: min(20vw, 96px); }
+.true-false > b { display: grid; place-content: center; padding: 26px 40px; background: var(--face); color: var(--ink); border-radius: var(--radius); }
+.true-false .button { --lip: #00000073; min-height: 92px; margin: 0 0 7px; gap: 14px; }
+.side-0 { --face: var(--sky); }
+.side-1 { --face: var(--yellow); }
+.true-false .button:disabled { opacity: .22; }
+.last-round .hint { min-height: 1.2em; font-weight: 750; }
+.alive-count strong { font-size: 2.6em; font-weight: 900; }
+.alive-count { font-size: 40px; }
+.last-results { --answer: 1.3s; }
+.last-results .result-note { --color: #3a2a45; --on-color: white; }
+.last-results .result-note:has(.verdict) { animation: note .3s var(--answer) backwards; }
+.last-results .safe { --color: var(--mint); --on-color: var(--ink); }
+.last-results .just-out { --color: #d0174a; }
+@keyframes note { from { background: #3a2a45; color: white; } }
+.last-results .result-note strong { font-stretch: 62%; text-transform: uppercase; letter-spacing: 0; font-size: min(calc(195vw / var(--chars)), 150px); animation: none; }
+.last-results .shut .eyes { animation: none; transform: scaleY(.12); }
+.verdict .eyes { margin-top: 14px; }
+.answer-word { margin-top: 12px; font-size: 84px; color: var(--face); animation: slam .35s var(--answer) cubic-bezier(.2, .8, .3, 1) backwards; }
+.why { margin-top: 6px; font-size: 21px; line-height: 1.2; animation: appear .3s var(--answer) backwards; }
+.last-results .alive-count { margin-top: 20px; }
+.out { margin-top: 16px; }
+.last-results :is(.alive-count, .out) { animation: appear .4s calc(var(--answer) + .8s) backwards; }
+.last-results .player-chip, .last-podium .player-chip { color: var(--ink); }
+
+/* The ends of these two */
+.team-podium { --stage: #c3b0ff; }
+.team-podium .step { --color: var(--team); color: var(--on-team); }
+.team-podium .step .eyes { width: 62%; max-width: 150px; margin-bottom: 8px; }
+.team-podium .stand > b { font-size: 52px; }
+.team-podium .place-1 .stand > b { font-size: 84px; }
+.team-podium .step .winner-name { font-size: min(calc(var(--word) * 28vw), 40px); white-space: nowrap; }
+body:not(.tv) .team-podium .stand { padding-inline: 2px; }
+.team-podium .stand strong { font-size: 15px; }
+.place-4 { --height: 130px; }
+.star { display: flex; align-items: center; gap: 16px; margin-top: 20px; --size: 110px; font-weight: 750; line-height: 1.2; }
+.star .winner-name { margin: 2px 0 4px; font-size: min(calc(var(--word) * 110vw), 48px); }
+.survivor { display: flex; flex-direction: column; align-items: center; text-align: center; --size: min(76vw, 340px); }
+.survivor h1 { margin-top: 20px; font-size: 34px; }
+.survivor .winner-name { display: block; margin-bottom: 6px; font-size: min(calc(var(--word) * 160vw), 110px); }
+body:not(.tv) .last-podium .player-chip { --size: 60px; font-size: 20px; }
+.lasted { margin-top: 24px; }
+.lasted ol { display: grid; gap: 10px; margin-top: 12px; }
+.lasted li { display: flex; align-items: center; gap: 12px; }
+.lasted li b { margin-left: auto; white-space: nowrap; }
+
+/* Why Guess the room went back to the lobby */
+.lobby-notice { margin-top: 16px; padding: 14px 18px; background: white; border-radius: var(--radius); line-height: 1.25; }
+.tv .lobby-notice { position: absolute; z-index: 1; left: 48px; right: 48px; bottom: 24px; margin: 0; font-size: 30px; color: var(--ink); }
+
+/* On a phone the connection takes the place of the buttons on the right, never of Leave. */
+@media (max-width: 480px) {
+  #connection { left: auto; right: 12px; transform: none; display: grid; align-content: center; min-height: 44px; max-width: calc(100vw - 134px); padding: 4px 10px; font-stretch: 75%; line-height: 1.1; }
+  body:has(#connection:not([hidden])) .tools { visibility: hidden; }
+}
+@media (max-width: 360px) { .game-pin b { font-size: 27px; } }
+
+/* Coming back */
+.asking .tools { display: none; }
+.asking #nav { flex: 1; align-items: center; padding: 0 2px; background: var(--ink); color: white; border-radius: var(--radius); }
+.asking #nav p { flex: 1; font-size: 16px; line-height: 1.1; text-align: center; }
+.asking #nav .tool:first-child { background: white; color: var(--ink); min-height: 40px; }
+.hero.back { gap: 14px; text-align: center; }
+.back h1 { width: 100%; max-width: 420px; }
+.back > .avatar { --size: min(52vw, 32svh, 260px); position: relative; top: 0; z-index: 0; margin-top: 10px; }
+.back .button { width: 100%; max-width: 480px; min-height: 84px; margin-top: 6px; font-size: 28px; }
+.back .soft-button { min-height: 48px; }
+.seat { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; --size: 110px; line-height: 1.2; }
+.seat > div { min-width: 0; }
+.seat .winner-name { font-size: min(calc(var(--word) * 90vw), 44px); margin-bottom: 6px; }
+
+@media (max-height: 700px) and (max-width: 760px) {
+  .my-team .question-info { gap: 4px 10px; }
+  .my-team #timer { font-size: 44px; }
+  .my-team .team-name { font-size: 11.6vw; }
+  .my-team mark { padding: 2px 6px; font-size: 14px; }
+  .my-team .question-card h1 { font-size: min(calc(var(--fit) * 200px), 34px); }
+  .last-round .question-card h1 { font-size: min(calc(var(--fit) * 240px), 38px); }
+  .true-false { min-height: 170px; }
+  .true-false .button { min-height: 78px; }
+  .round .options { gap: 7px; margin-top: 12px; }
+  .round .option > span { font-size: min(calc(var(--fit) * 110px), 18px); }
+  .round .option { min-height: 58px; padding: 5px 12px 5px 5px; font-size: 18px; }
+  .round .letter { min-height: 48px; width: 44px; font-size: 26px; }
+  .my-team .hint { margin-top: 8px; font-size: 16px; }
+  .my-team .question-footer { display: none; }
+  .my-team:has([data-action=reveal]) .question-footer { display: flex; }
+  .survey-item { margin-top: 14px; }
+  .survey-item h1 { font-size: min(calc(var(--fit) * 210px), 48px); }
+  .back h1 { max-width: 190px; }
+  .back > .avatar { --size: 130px; margin-top: 0; }
+  .back .button { font-size: 24px; }
+  .seat { --size: 80px; }
+  .yes-no .button { min-height: 120px; }
+  .fate { margin-top: 8px; padding-block: 8px 6px; }
+  .fate > b { font-size: 34px; }
+  .last-foot { margin-top: 12px; }
+  .true-false { gap: 10px; }
+  .verdict .eyes { display: none; }
+}
+@media (min-width: 761px) {
+  .modes { grid-template-columns: repeat(4, 1fr); }
+  .settings:not(:has([value=classic]:checked)) select { grid-column: auto; }
+  .options { grid-template-columns: 1fr 1fr; }
+  .true-false { grid-template-columns: 1fr 1fr; max-height: 260px; }
+}
+
+/* These games on the TV */
+.tv :is(.team-name, .player-name, .option) { overflow-wrap: anywhere; }
+.tv .survey-wait h1 { margin-top: 12px; font-size: 200px; white-space: nowrap; letter-spacing: -.01em; }
+.tv .survey-wait > p { margin-top: 10px; font-size: 38px; max-width: none; font-weight: 800; }
+.tv .survey-wait > p + p { font-size: 30px; font-weight: 650; }
+.tv .done-count { display: flex; align-items: flex-end; gap: 22px; margin: auto -48px 0; padding: 18px 48px 22px; background: var(--ink); color: white; font-size: 72px; }
+.tv .done-count strong { font-size: 240px; line-height: .78; }
+.tv .done-count .eyes-shut { --eyes: 260px; order: 1; margin: 0 0 20px auto; }
+
+.tv main > .team-show { padding-bottom: 28px; }
+.tv .team-show #timer { font-size: 110px; }
+.tv .team-show mark { font-size: 34px; padding: 6px 14px; }
+.tv .team-show .question-card { flex: 1; display: flex; justify-content: center; margin: 0; }
+.tv .team-show .question-card h1 { font-size: min(calc(var(--fit) * 620px), calc(var(--word) * 1900px), 130px); }
+.tv .options { gap: 14px; margin-top: 12px; }
+.tv .option { min-height: 92px; gap: 20px; padding: 8px 20px 8px 8px; font-weight: 850; line-height: 1; }
+.tv .option > span:not(.picks) { font-size: min(calc(var(--fit) * 250px), 40px); }
+.tv .reveal .option > span:not(.picks) { font-size: min(calc(var(--fit) * 210px), 40px); }
+.tv .letter svg { width: 56px; height: 56px; }
+.tv .letter { width: 76px; font-size: 50px; }
+.tv .team-panels { gap: 14px; margin-top: 18px; }
+.tv .team-panels > li { display: grid; grid-template-columns: 1fr auto; align-items: end; padding: 14px 18px; }
+.tv .team-panels .team-name { font-size: 46px; }
+.tv .team-panels strong { font-size: 40px; line-height: .9; }
+.tv .team-panels span { grid-column: 1 / -1; font-size: 24px; }
+.tv .voted::before { height: 12px; margin: 12px 0 8px; border-radius: 6px; }
+.tv main > .team-results { display: flex; padding: 28px 48px; }
+.tv .team-results > :is(h1, .subheading) { padding: 0; }
+.tv .team-results .page-title { display: flex; align-items: center; gap: 20px; font-size: 30px; }
+.tv .team-results mark { font-size: 28px; padding: 5px 12px; }
+.tv .team-results .subheading { margin: 12px 0 4px; font-size: min(calc(var(--fit) * 420px), 72px); }
+.tv .team-results .options { flex: 1; grid-auto-rows: 1fr; min-height: 0; }
+.tv .option small { font-size: 24px; margin-top: 6px; }
+.tv .option .picks { gap: 8px; max-width: 210px; }
+.tv .picks b { padding: 7px 14px; border-width: 3px; border-radius: 10px; font-size: 26px; }
+.tv .team-panels .gained { display: block; font-size: 56px; line-height: 1; margin-top: 6px; }
+.tv .gained.none { opacity: .7; }
+
+.tv .last-round .question-card { flex: 1; display: flex; justify-content: center; margin: 0; }
+.tv .last-round .question-card h1 { font-size: min(calc(var(--fit) * 720px), calc(var(--word) * 1900px), 150px); }
+.tv .last-foot { flex: none; flex-direction: row; align-items: center; justify-content: space-between; gap: 40px; margin: 12px -48px 0; padding: 22px 48px; background: white; color: var(--ink); }
+.tv .alive-count { font-size: 64px; }
+.tv .last-foot strong { font-size: 200px; line-height: .8; }
+.tv .true-false { flex: none; min-height: 0; gap: 18px; }
+.tv .true-false > b { font-size: 96px; }
+.tv main > .last-results { grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) 372px; }
+.tv .fact { padding: 4px 40px 22px 48px; }
+.tv .last-results .subheading { margin-top: 10px; font-size: min(calc(var(--fit) * 400px), 72px); }
+.tv .answer-word { margin-top: 12px; font-size: 140px; }
+.tv .why { margin-top: 10px; font-size: 34px; font-weight: 700; }
+.tv .last-results .alive-count { grid-area: 1 / 2; margin: -24px 0 0; padding: 40px 28px; background: var(--ink); font-size: 72px; }
+.tv .last-results .alive-count strong { display: block; font-size: 230px; letter-spacing: -.03em; line-height: .85; margin-bottom: 14px; }
+.tv .out { grid-column: 1 / -1; display: flex; flex-direction: column; min-height: 0; margin: 0; padding: 18px 48px 0; background: #1023a0; }
+.tv .out h2 { font-size: 40px; }
+.tv .out .roster { flex: 1; min-height: 0; height: auto; margin-bottom: 14px; }
+.tv :is(.last-results, .last-podium) .player-chip { color: white; }
+/* Too many for names that anyone could read, so only their faces. */
+.tv .faces[data-size] { --size: 90px; gap: 6px; }
+.tv .faces[data-size='1'] { --size: 74px; }
+.tv .faces[data-size='2'] { --size: 62px; }
+.tv .faces[data-size='3'] { --size: 52px; }
+.tv .faces[data-size='4'] { --size: 44px; gap: 5px; }
+.tv .faces[data-size='5'] { --size: 38px; gap: 4px; }
+.tv .faces:is([data-size='6'], [data-size='7'], [data-size='8']) { --size: 32px; gap: 4px; }
+.tv .faces[data-size]:nth-child(n) .player-chip { --size: inherit; width: auto; padding: 0; gap: 0; background: none; }
+.tv .faces[data-size]:nth-child(n) .avatar { display: block; }
+.tv .faces .player-name { display: none; }
+
+.tv .team-podium h1 { width: 330px; font-size: 100px; }
+.tv .team-podium .step .eyes { width: 130px; margin-bottom: 14px; }
+.tv .team-podium .stand > b { font-size: 84px; }
+.tv .team-podium .place-1 .stand > b { font-size: 150px; }
+.tv .team-podium .stand strong { font-size: 30px; }
+.tv .team-podium .step .winner-name { font-size: min(calc(var(--word) * 330px), 60px); }
+.tv .place-4 { --height: 214px; }
+.tv .star { position: absolute; left: 48px; bottom: 36px; display: block; width: 300px; --size: 190px; font-size: 28px; }
+.tv .star .winner-name { margin: 8px 0; font-size: min(calc(var(--word) * 480px), 56px); }
+.tv .star p:first-child { margin-top: 12px; }
+.tv .last-podium.alone { display: grid; grid-template-columns: 560px 1fr; grid-template-rows: 1fr auto; gap: 0 48px; padding-block: 48px 40px; }
+.tv .last-podium.alone > .survivor { display: contents; }
+.tv .survivor .avatar { --size: 560px; grid-area: 1 / 1 / 3; align-self: center; }
+.tv .last-podium .survivor h1 { width: auto; margin: 0; align-self: center; text-align: left; font-size: 64px; }
+.tv .survivor .winner-name { font-size: min(calc(var(--word) * 960px), 170px); margin-bottom: 14px; }
+.tv .lasted { margin: 0; font-size: 26px; --size: 56px; }
+.tv .lasted h2 { font-size: 36px; }
+.tv .last-podium:not(.alone) { display: flex; }
+.tv .last-podium:not(.alone) h1 { width: auto; }
+.tv .last-podium .roster { align-content: center; flex: 1; min-height: 0; height: auto; margin: 24px 0 28px; }
+.tv .last-podium .player-chip { color: var(--ink); }
+.tv .last-podium [data-size='0']:not(:has(:nth-child(5))) .player-chip { --size: 270px; width: 270px; font-size: 44px; }
+.tv .last-podium [data-size]:not([data-size='0'], [data-size='1'], [data-size='2']) .player-chip { color: white; }
+.tv .last-podium:not(.alone) .lasted { display: none; }
+.tv .last-podium .placement { display: none; }
+
+/* Beside the stream everything is drawn at three quarters: 25px is what still reads from the couch. */
+.with-stream :is(.question-info, mark, .gain, .gain small, .voted, .option small, .runners),
+.with-stream .answer .row-details > span, .with-stream .totals .row-details, .with-stream .team-panels .voted,
+.with-stream .answer .gain:nth-child(n) small,
+.with-stream .roster[data-size]:is([data-size='1'], [data-size='2'], [data-size='4'], [data-size='5'], [data-size='6'], [data-size='7'], [data-size='8']) .player-chip { font-size: 25px; }
+.with-stream .roster[data-size='2'] .player-chip { width: 120px; }
+.tv.with-stream .star .winner-name { font-size: max(25px, min(calc(var(--word) * 480px), 56px)); }
+.with-stream .steps .winner-name:nth-child(n) { font-size: max(25px, min(calc(var(--word) * 440px), 60px)); }
+
+/* The message gets its own strip, so it doesn't cover the game. */
 #banner {
   position: fixed;
   inset: 0 0 auto;
@@ -678,22 +1014,22 @@ dialog .button { width: 100%; }
   line-height: 1;
   overflow-wrap: anywhere;
 }
-#banner:not([hidden]) ~ #new-year.full { top: 144px; }
 .tv:has(#banner:not([hidden])) main { zoom: .8; margin-top: 180px; }
-#new-year { position: fixed; left: 380px; bottom: 28px; font-size: 40px; letter-spacing: -.02em; }
-#new-year.full {
-  inset: 0;
-  z-index: 6;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  background: var(--yellow);
-  font-size: 560px;
-  overflow: hidden;
-}
-#new-year h1 { font-size: 184px; letter-spacing: -.01em; white-space: nowrap; }
-#new-year h1 + b { font-size: 330px; }
-#new-year .confetti i { animation-iteration-count: infinite; }
+
+/* LIVESTREAM (stream.js). In the corner the game moves over for it, so neither covers the other.
+   YouTube wants at least 200 by 200, and nothing on top of its player. */
+#stream { position: fixed; right: 0; bottom: 0; z-index: 8; background: black; }
+#stream iframe { display: block; border: none; }
+#stream.corner { width: 320px; height: 200px; }
+#stream.full { width: 100%; height: 720px; }
+.tv:has(#banner:not([hidden])) #stream.full { height: 576px; }
+.tv.with-stream { --screen: 960px; }
+.tv.with-stream:has(#banner:not([hidden])) { --screen: 768px; }
+.tv.with-stream main { width: calc(100% - 320px / .75); zoom: .75; }
+.tv.with-stream:has(#banner:not([hidden])) main { zoom: .75; margin-top: 192px; }
+.tv.with-stream :is(main > *:not(.confetti), .steps) { height: var(--screen); }
+.tv.with-stream .guest-panel { height: calc(var(--screen) - 316px); }
+.tv.with-stream .guest-panel .roster { height: calc(var(--screen) - 386px); }
 
 /* A screen that is redrawn because the admin changed something doesn't make its entrance again. */
 .still :not(.eyes) { animation: none; }

@@ -438,14 +438,14 @@ test('players get the photos, bots the sea creatures', () => {
   assert.equal(new Set(avatars).size, avatars.length);
 });
 
-test('people who left are out of the table, and everything counts the same people', t => {
+test('people who were removed are out of the table, and everything counts the same people', t => {
   useNumbers(t);
   const game = new Game();
   const all = Array.from({ length: 100 }, (_, i) => game.add(`Guest${i}`, 'crunchy-sit'));
   game.start(3, 15, 0, 'All topics');
   for (const player of all.slice(0, 40)) game.lock(player, game.question.groups[4][0].text, 100);
   game.reveal();
-  for (const player of all.slice(0, 60)) game.leave(player);
+  for (const player of all.slice(0, 60)) game.remove(player);
   const { size, me, leaders } = game.view(all[99]);
   assert.deepEqual([size, me.place], [40, 40]);
   assert.equal(leaders[0].name, 'Guest60');
@@ -458,11 +458,8 @@ test('people who left are out of the table, and everything counts the same peopl
     game.next(0);
     if (game.phase === 'question') game.reveal();
   }
-  const winner = game.ranked[0];
-  game.leave(winner);
-  assert.equal(game.view().leaders[0].id, winner.id);
   game.replay();
-  assert.equal(game.view().roster.length, 99);
+  assert.equal(game.view().roster.length, 100);
 });
 
 test('a new room goes on with new questions, and solo games leave them alone', { timeout: 5000 }, async t => {
@@ -525,6 +522,8 @@ test('people who are gone for a quarter of an hour lose their seat in the lobby'
   await host.read('state', s => s.phase === 'question');
   await new Promise(setImmediate);
   b.send('leave');
+  await b.read('left');
+  t.mock.timers.tick(120000);
   assert.deepEqual((await host.read('state', s => s.phase === 'lobby')).roster.map(p => p.name), ['C']);
   t.mock.timers.tick(900000);
   await host.read('state', s => s.size === 0);
@@ -560,7 +559,8 @@ test('other websites cannot connect on the Wi-Fi', { timeout: 5000 }, async t =>
   await open('http://pi', 'pi');
 });
 
-test('when everyone leaves, the game goes back to the lobby', { timeout: 5000 }, async t => {
+test('when everyone leaves, the game goes back to the lobby after two minutes', { timeout: 5000 }, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const { connect } = await serve(t);
   const [host, a, b] = await Promise.all([connect(), connect(), connect()]);
   host.send('create');
@@ -571,6 +571,10 @@ test('when everyone leaves, the game goes back to the lobby', { timeout: 5000 },
   host.send('start', { length: 3, seconds: 15 });
   await host.read('state', s => s.phase === 'question');
   a.send('leave');
+  await a.read('left');
+  t.mock.timers.tick(119000);
+  assert.equal((await host.read('state')).phase, 'question');
+  t.mock.timers.tick(1000);
   assert.equal((await host.read('state', s => s.phase !== 'question')).phase, 'lobby');
   b.send('join', { pin, name: 'A', avatar: 'crunchy-yell' });
   assert.equal((await b.read('state')).me.score, 0);
@@ -694,7 +698,8 @@ test('the admin needs the key', { timeout: 5000 }, async t => {
   const state = await admin.read('admin');
   assert.equal(state.pin, null);
   assert.deepEqual(state.players, []);
-  assert.deepEqual(state.tv, { connected: false, casting: false, volume: 0.3, banner: '' });
+  assert.deepEqual(state.tv, { connected: false, casting: false, volume: 0.3, banner: '',
+    stream: { id: null, show: 'off', sound: false, problem: '' } });
 });
 
 test('the admin runs a game that also moves on by itself', { timeout: 5000 }, async t => {

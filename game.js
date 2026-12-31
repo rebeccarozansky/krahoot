@@ -8,12 +8,24 @@ export function check(condition, message) {
 }
 
 const bots = ['Bubbles', 'Inky', 'Coral', 'Shelly', 'Finn', 'Pearl', 'Sunny', 'Reef'];
-const identity = ({ id, name, avatar, bot }) => ({ id, name, avatar, bot });
+export const identity = ({ id, name, avatar, bot }) => ({ id, name, avatar, bot });
 // Only for the colors: how rare an answer looks when it is the closest, the second closest and so on.
 const placeTiers = [4, 3, 3, 2, 2, 2, 1, 1, 1];
-const freshScore = () => ({ score: 0, time: 0, pick: null, refused: null });
+// `right`, `team` and `alive` are for the games in modes.js.
+const freshScore = () => ({ score: 0, time: 0, right: 0, pick: null, refused: null, team: undefined, alive: undefined });
+export const tidyName = name => typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : '';
 
+// 1.2 to 4 times too much or too little, in round numbers, as people guess.
+function botGuess(value) {
+  const factor = 1.2 * (4 / 1.2) ** Math.random();
+  const guess = Number((Math.random() < 0.5 ? value * factor : value / factor).toPrecision(2));
+  // Never more than parseNumber() takes.
+  return String(Math.min(1e15, Number.isInteger(value) ? Math.round(guess) : guess));
+}
+
+// The classic game. The others, in modes.js, build on it.
 export class Game {
+  mode = 'classic';
   phase = 'lobby';
   players = [];
   nextId = 1;
@@ -25,13 +37,25 @@ export class Game {
     this.used = used;
   }
 
+  // The same people, for another game.
+  static from({ used, phase, players, nextId, turn }) {
+    return Object.assign(new this(used), { phase, players, nextId, turn });
+  }
+
+  // Between the lobby and the podium.
+  get running() {
+    return !['lobby', 'podium'].includes(this.phase);
+  }
+
+  // Waiting for people to answer.
+  get open() {
+    return ['question', 'survey'].includes(this.phase);
+  }
+
   add(name, avatar, bot = false) {
     check(this.phase !== 'podium', 'This game is over. Wait for the next one.');
     check(this.players.length < 100, 'The lobby is full.');
-    check(typeof name === 'string' && (bot ? creatures : avatars).includes(avatar), 'Choose a name and an avatar.');
-    name = name.trim().replace(/\s+/g, ' ');
-    check(name && name.length <= nameLimit, `Use a name between 1 and ${nameLimit} characters.`);
-    check(!this.players.some(p => p.name.toLowerCase() === name.toLowerCase()), 'That name is taken. Choose another.');
+    name = this.checkProfile(name, avatar, bot);
     const player = { id: this.nextId++, name, avatar, bot, online: true, ...freshScore() };
     // Latecomers count as having skipped the questions so far, so they start at the bottom of the table.
     const missed = { question: this.index, results: this.index + 1 }[this.phase] ?? 0;
@@ -41,18 +65,39 @@ export class Game {
     return player;
   }
 
+  // The name as it will be shown.
+  checkProfile(name, avatar, bot) {
+    check(typeof name === 'string' && (bot ? creatures : avatars).includes(avatar), 'Choose a name and an avatar.');
+    name = tidyName(name);
+    check(name && name.length <= nameLimit, `Use a name between 1 and ${nameLimit} characters.`);
+    check(!this.named(name), 'That name is taken. Choose another.');
+    return name;
+  }
+
+  named(name) {
+    return this.players.find(p => p.name.toLowerCase() === tidyName(name).toLowerCase());
+  }
+
   addBot() {
-    check(this.phase === 'lobby', 'This game has already started.');
-    const index = bots.findIndex(name => !this.players.some(p => p.name.toLowerCase() === name.toLowerCase()));
+    this.ready();
+    const index = bots.findIndex(name => !this.named(name));
     check(index !== -1, 'All the bots are playing.');
     return this.add(bots[index], creatures[(index + 1) % creatures.length], true);
   }
 
-  start(length, seconds, now, pack = packs[0]) {
+  ready() {
     check(this.phase === 'lobby', 'This game has already started.');
+  }
+
+  start(length, seconds, now, pack = packs[0]) {
+    this.ready();
     check(lengths.includes(length) && durations.includes(seconds) && packs.includes(pack), 'Select questions, a game length and a time.');
     check(this.players.some(p => p.online), 'Add at least one player to start.');
-    this.deck = deal(length, pack, this.used);
+    this.begin(deal(length, pack, this.used), seconds, now);
+  }
+
+  begin(deck, seconds, now) {
+    this.deck = deck;
     this.seconds = seconds;
     this.index = -1;
     this.next(now);
@@ -79,6 +124,20 @@ export class Game {
   // The last question counts double.
   get double() {
     return this.index === this.deck.length - 1;
+  }
+
+  // What a phone sent. Throws if it doesn't fit.
+  take(player, msg, now) {
+    this.lock(player, msg.text, now);
+  }
+
+  // What a bot would send.
+  botAnswer() {
+    const { value, groups } = this.question;
+    if (value !== undefined) return { text: botGuess(value) };
+    const roll = Math.random();
+    const options = groups[[0.33, 0.62, 0.84, 0.96, 1].findIndex(limit => roll < limit)];
+    return { text: options[Math.floor(Math.random() * options.length)].text };
   }
 
   lock(player, text, now) {
@@ -131,8 +190,22 @@ export class Game {
     return Math.ceil(points / people / 10) * 10 * (this.double ? 2 : 1);
   }
 
+  isDone(player) {
+    return !!player.pick;
+  }
+
   get allLocked() {
-    return this.players.every(p => p.pick || !p.online);
+    return this.players.every(p => this.isDone(p) || !p.online);
+  }
+
+  // When to stop, now that everyone has answered.
+  closeAt(now) {
+    return now;
+  }
+
+  // While people are answering, those who are away only count if they had answered.
+  counted(players) {
+    return this.open ? players.filter(p => p.online || this.isDone(p)) : players;
   }
 
   reveal() {
@@ -167,8 +240,12 @@ export class Game {
     return Map.groupBy(this.players.filter(p => p.pick), p => p.pick.guess ?? p.pick.text);
   }
 
+  compare(a, b) {
+    return b.score - a.score || a.time - b.time;
+  }
+
   rank() {
-    this.ranked = this.players.toSorted((a, b) => b.score - a.score || a.time - b.time);
+    this.ranked = this.players.toSorted(this.compare);
     // One row for each answer, with whoever gave it first.
     this.rarest = [...this.answerGroups().values()].map(group => {
       const first = group.reduce((a, b) => b.pick.elapsed < a.pick.elapsed ? b : a);
@@ -188,12 +265,6 @@ export class Game {
     this.rank();
   }
 
-  // The final podium stays as it was, whoever goes home first.
-  leave(player) {
-    if (this.phase !== 'podium') return this.remove(player);
-    this.players = this.players.filter(p => p !== player);
-  }
-
   addPoints(player, by) {
     check(Number.isInteger(by) && Math.abs(by) <= 1000, 'Use a whole number from -1000 to 1000.');
     player.score = Math.max(0, player.score + by);
@@ -211,34 +282,57 @@ export class Game {
   }
 
   view(player) {
-    const view = { phase: this.phase, turn: this.turn, size: this.players.length };
+    const view = { mode: this.mode, phase: this.phase, turn: this.turn, size: this.counted(this.players).length };
     if (player) view.me = { ...identity(player), score: player.score };
     if (this.phase === 'lobby') {
+      view.notice = this.notice;
       view.roster = this.players.map(p => ({ ...identity(p), online: p.online }));
       return view;
     }
+    if (this.open) {
+      view.endsAt = this.endsAt;
+      view.seconds = this.seconds;
+      view.locked = this.players.filter(p => this.isDone(p)).length;
+    }
+    // Before the first question there is nothing else to tell.
+    if (this.phase === 'survey') return view;
     view.rounds = this.deck.length;
     if (this.phase !== 'podium') {
       view.number = this.index + 1;
       view.prompt = this.question.prompt;
       view.double = this.double;
-      if (this.numeric) view.unit = this.question.unit;
     }
     if (this.phase === 'question') {
-      view.endsAt = this.endsAt;
-      view.seconds = this.seconds;
-      view.locked = this.players.filter(p => p.pick).length;
-      if (player?.pick) view.me.answer = player.pick.text;
-    } else {
-      view.leaders = this.ranked.slice(0, 5).map(p => ({ ...identity(p), score: p.score }));
-      if (player) view.me.place = this.ranked.indexOf(player) + 1;
-      if (this.phase === 'results') {
-        view.rarest = this.rarest;
-        if (this.numeric) view.truth = this.question.value;
-        else view.example = this.question.groups.at(-1)[0].text;
-        if (player) view.me.pick = player.pick;
-      }
+      this.showQuestion(view, player);
+      return view;
     }
+    view.leaders = this.ranked.slice(0, 5).map(p => this.leader(p));
+    if (player) view.me.place = this.ranked.indexOf(player) + 1;
+    if (this.phase === 'results') this.showResults(view, player);
+    else this.showPodium(view, player);
     return view;
   }
+
+  leader(player) {
+    return { ...identity(player), score: player.score };
+  }
+
+  // Nothing in here may give the answer away.
+  showQuestion(view, player) {
+    if (this.numeric) view.unit = this.question.unit;
+    if (player?.pick) view.me.answer = player.pick.text;
+  }
+
+  showResults(view, player) {
+    view.rarest = this.rarest;
+    if (this.numeric) {
+      view.unit = this.question.unit;
+      view.truth = this.question.value;
+    } else {
+      view.example = this.question.groups.at(-1)[0].text;
+    }
+    if (player) view.me.pick = player.pick;
+  }
+
+  showPodium() {}
 }

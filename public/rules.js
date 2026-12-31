@@ -6,6 +6,9 @@ export const tiers = [
   { name: 'Legendary', points: 1000 },
 ];
 
+// What `start` can carry as its mode. Without one it is 'classic'.
+export const modes = { classic: 'Rare answers', room: 'Guess the room', teams: 'Team trivia', last: 'Last one standing' };
+
 export const lengths = [3, 5, 10];
 // See deal() in questions.js. New Year and North Carolina are topics there, Closest guess is every number question.
 export const packs = ['Party mix', 'New Year', 'North Carolina', 'Closest guess', 'All topics'];

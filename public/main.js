@@ -1,21 +1,27 @@
 import * as ui from './views.js';
 import { Sounds } from './music.js';
-import { avatars, durations, packs } from './rules.js';
+import { showStream } from './stream.js';
+import { avatars, durations, packs, parseNumber } from './rules.js';
 
 const $ = selector => document.querySelector(selector);
 const stage = $('main');
 const dialog = $('dialog');
 const sounds = new Sounds();
-const screens = { lobby: ui.lobby, question: ui.question, results: ui.results, podium: ui.podium };
+const screens = { lobby: ui.lobby, survey: ui.survey, question: ui.question, results: ui.results, podium: ui.podium };
 const sessionKey = 'krahoot-session';
 const params = new URLSearchParams(location.search);
 const invite = params.get('pin');
 // The TV only watches: it has no buttons, and shows whichever game the server puts on it.
 const tv = params.has('tv');
-const settings = { length: 10, seconds: durations[1], pack: packs[0] };
+const settings = { mode: 'classic', length: 10, seconds: durations[1], pack: packs[0] };
 // Random, so that a party isn't forty of the same cat.
 const draft = { name: '', avatar: avatars[Math.floor(Math.random() * avatars.length)] };
-let game, shown, idleLink, socket, pendingPin = invite, joinPin, noticeTimer, deadline, navigation, newYear, retry, second, hadTv = false;
+let game, shown, idleLink, socket, pendingPin = invite, joinPin, noticeTimer, deadline, navigation, retry, second, hadTv = false, streamHeard = false;
+// What this phone sent, or is about to, until the server says it has it: the answers of the survey, and a choice.
+let secret, picked, reconnected;
+const surveyKey = 'krahoot-survey';
+// The seat someone pressed Leave on and can have back, and whether they were asked if they meant it.
+let seat, asking, connectedAt = 0;
 
 // Scanning the code again, or opening the page in a new tab, gives people their seat back.
 if (invite !== null) {
@@ -54,35 +60,42 @@ function tools() {
 }
 
 function showNavigation(screen) {
-  const html = ui.navigation(screen, game?.host, game?.host && !game.solo);
+  const html = asking ? ui.leaveQuestion() : ui.navigation(screen, game?.host, game?.host && !game.solo);
+  document.body.classList.toggle('asking', !!asking);
   // Replacing an unchanged button could swallow a tap on it.
   if (html !== navigation) $('#nav').innerHTML = navigation = html;
 }
 
 // One place makes sound, so twenty phones don't play it out of step: the TV, or the host if there is no TV.
 function quieten() {
-  sounds.muted = !tv && (game ? hadTv || !(game.host || game.solo) : !!joinPin);
+  sounds.muted = tv ? streamHeard : (game ? hadTv || !(game.host || game.solo) : !!joinPin);
   $('[data-action="sound"]').hidden = !window.AudioContext || sounds.quiet;
+}
+
+function stopAsking() {
+  clearTimeout(asking);
+  asking = null;
 }
 
 function show() {
   if (dialog.open) dialog.close();
+  stopAsking();
   $('#notice').hidden = true;
   const screen = game?.phase ?? (joinPin ? 'profile' : 'home');
   document.body.dataset.screen = screen;
   showNavigation(screen);
   stage.classList.remove('still');
-  stage.innerHTML = shown = game ? screens[screen](game, settings) : tv ? ui.waitingTv(idleLink) : joinPin ? ui.profile(joinPin, draft) : ui.home(location.protocol !== 'https:');
+  stage.innerHTML = shown = game ? screens[screen](game, settings) : tv ? ui.waitingTv(idleLink) : joinPin ? ui.profile(joinPin, draft) : seat ? ui.rejoin(seat) : ui.home(location.protocol !== 'https:');
   if (tv) ui.fitRoster();
   quieten();
   window.scrollTo(0, 0);
   if (matchMedia('(pointer:fine)').matches) {
-    $('#answer-form input, #profile-form input')?.focus({ preventScroll: true });
+    $('#answer-form input, #profile-form input, #survey-form input')?.focus({ preventScroll: true });
   }
 }
 
 function updateClock() {
-  if (game?.phase !== 'question') return;
+  if (!['question', 'survey'].includes(game?.phase)) return;
   const left = Math.max(0, deadline - performance.now());
   const timer = $('#timer');
   const shown = Math.ceil(left / 1000);
@@ -91,19 +104,8 @@ function updateClock() {
   timer.querySelector('b').textContent = shown;
   timer.style.setProperty('--remaining', `${left / (game.seconds * 10)}%`);
   timer.classList.toggle('hurry', left <= 5000);
-}
-
-// On the TV: time left while no game is on, then the whole screen for the last minute, game or not.
-function updateNewYear() {
-  if (!newYear) return;
-  const left = newYear.at - performance.now();
-  const node = $('#new-year');
-  const full = left <= 60000 && left > -90000;
-  node.hidden = !full && (game || left < 0 || left > 86400000);
-  if (node.hidden) return;
-  if (left > 0) node.textContent = full ? Math.ceil(left / 1000) : ui.timeLeft(left, newYear.year);
-  else if (!node.querySelector('h1')) node.innerHTML = ui.happyNewYear(newYear.year);
-  node.classList.toggle('full', full);
+  // Better half a survey than none.
+  if (left < 1500 && game.draft && !game.draft.done) finishSurvey();
 }
 
 // The person running the game can put a message on the TV. The rest of the screen moves down for it.
@@ -122,17 +124,134 @@ function showReading() {
   if (node) node.textContent = ui.reading($('#answer-form input').value, game.unit);
 }
 
+function showStart() {
+  const note = ui.missingPlayers(game, settings.mode);
+  $('#start-note').textContent = note;
+  $('#settings button').disabled = !!note;
+}
+
 // Without the entrance or going back to the top.
 function redraw() {
   const typing = $('#answer-form input');
   const focused = typing && typing === document.activeElement;
   stage.classList.add('still');
   stage.innerHTML = shown = screens[game.phase](game, settings);
+  if (tv) ui.fitRoster();
   const field = typing && $('#answer-form input');
   if (!field) return;
   field.value = typing.value;
   showReading();
   if (focused) field.focus({ preventScroll: true });
+}
+
+// Changes only what differs, so a button under someone's finger stays the same button.
+function morph(node, next) {
+  if (node.nodeName !== next.nodeName) return node.replaceWith(next);
+  if (node.nodeType === Node.TEXT_NODE) {
+    if (node.data !== next.data) node.data = next.data;
+    return;
+  }
+  for (const { name } of [...node.attributes]) if (!next.hasAttribute(name)) node.removeAttribute(name);
+  for (const { name, value } of next.attributes) if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+  const [old, children] = [[...node.childNodes], [...next.childNodes]];
+  old.slice(children.length).forEach(child => child.remove());
+  children.forEach((child, i) => old[i] ? morph(old[i], child) : node.append(child));
+}
+
+function repaint() {
+  const next = document.createElement('main');
+  next.innerHTML = shown = screens[game.phase](game, settings);
+  morph(stage.firstElementChild, next.firstElementChild);
+  updateClock();
+}
+
+// Adds what this phone knows and the server doesn't yet.
+function recall(state) {
+  if (state.phase === 'survey' && state.me) {
+    // With who they are: someone else can take over this phone in the middle of it.
+    const key = `${state.pin}/${state.turn}/${state.me.id}`;
+    if (secret?.key !== key) {
+      const saved = JSON.parse(sessionStorage.getItem(surveyKey) ?? '{}');
+      // The clock behind `at` started again with the page.
+      secret = saved.key === key ? { ...saved, at: undefined } : { key, step: 0, answers: {}, text: '', done: false };
+    }
+    if (state.me.surveyed) secret.done = true;
+    state.draft = secret;
+  } else {
+    secret = null;
+    sessionStorage.removeItem(surveyKey);
+  }
+  if (picked && (state.phase !== 'question' || state.turn !== picked.turn || !state.me || state.me.choice === picked.choice)) picked = null;
+  if (picked) {
+    picked.before = state.me.choice;
+    state.me.choice = picked.choice;
+  }
+}
+
+function sendChoice() {
+  const sent = picked;
+  // Without a connection it goes out as soon as there is one. No word back means that this one is dead.
+  if (socket.readyState !== WebSocket.OPEN) return;
+  send('answer', { turn: sent.turn, choice: sent.choice });
+  setTimeout(() => { if (picked === sent) wake(); }, 4000);
+}
+
+function sendSurvey() {
+  const sent = secret;
+  if (socket.readyState !== WebSocket.OPEN) return;
+  send('survey', { turn: game.turn, answers: sent.answers });
+  setTimeout(() => { if (secret === sent && !game?.me?.surveyed) wake(); }, 4000);
+}
+
+function vote(choice) {
+  // A true or false answer is final.
+  if (game.phase !== 'question' || game.me.choice === choice || game.mode === 'last' && game.me.choice != null) return;
+  picked = { turn: game.turn, choice, before: game.me.choice };
+  game.me.choice = choice;
+  sounds.play('locked');
+  repaint();
+  sendChoice();
+}
+
+function showSurvey() {
+  sessionStorage.setItem(surveyKey, JSON.stringify(secret));
+  repaint();
+  const field = $('#survey-form input');
+  if (!field) return;
+  field.value = secret.text;
+  field.focus({ preventScroll: true });
+}
+
+function surveyNumber() {
+  const { min, max } = game.survey[secret.step];
+  const value = parseNumber(secret.text);
+  return value >= min && value <= max ? value : undefined;
+}
+
+function answerSurvey(value) {
+  // The second half of a double tap would answer the next one too.
+  if (secret.done || performance.now() - secret.at < 300) return;
+  secret.answers[game.survey[secret.step].id] = value;
+  if (secret.step === game.survey.length - 1) finishSurvey();
+  else moveSurvey(1);
+}
+
+function moveSurvey(by) {
+  const { id, kind } = game.survey[secret.step += by];
+  Object.assign(secret, { at: performance.now(), error: '', text: kind === 'number' ? String(secret.answers[id] ?? '') : '' });
+  showSurvey();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    $('.survey-item').animate([{ transform: `translateX(${by * 60}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
+  }
+}
+
+function finishSurvey() {
+  const { id, kind } = game.survey[secret.step];
+  if (kind === 'number' && !(id in secret.answers) && surveyNumber() !== undefined) secret.answers[id] = surveyNumber();
+  Object.assign(secret, { done: true, error: '' });
+  showSurvey();
+  sounds.play('locked');
+  sendSurvey();
 }
 
 function update(next) {
@@ -141,23 +260,30 @@ function update(next) {
   const hadAnswer = !!game?.me?.answer;
   // The admin switched between the public join link and the Wi-Fi one, or took over from this host.
   const changed = same && (game.link !== next.link || game.host !== next.host);
+  recall(next);
   game = next;
+  seat = null;
+  if (reconnected && picked) sendChoice();
+  if (reconnected && secret?.done && !game.me.surveyed) sendSurvey();
+  reconnected = false;
   hadTv ||= !!game.onTv;
   quieten();
   showNavigation(game.phase);
-  if (!same && game.phase !== 'lobby') sounds.play(game.phase);
+  if (!same && game.phase !== 'lobby') sounds.play(game.phase === 'survey' ? 'question' : game.phase);
   else if (game.me?.answer && !hadAnswer) sounds.play('locked');
   if (!same || wasPlaying !== !!game.me) {
     show();
+  } else if (game.phase === 'survey' || game.phase === 'question' && game.options) {
+    if (changed && dialog.open) dialog.close();
+    repaint();
   } else if (changed) {
     if (dialog.open) dialog.close();
     redraw();
-    if (tv) ui.fitRoster();
   } else if (game.phase === 'lobby') {
     $('.roster').innerHTML = ui.roster(game);
     $('#player-count').textContent = game.size;
     if (tv) ui.fitRoster();
-    if (game.host) $('#settings button').disabled = !game.roster.some(p => p.online);
+    if (game.host) showStart();
   } else if (game.phase === 'question') {
     // Don't replace a focused answer field when another player locks in.
     ui.updateRound(game);
@@ -165,11 +291,26 @@ function update(next) {
     // The admin changed the points or accepted an answer: show that in place, without the entrance again.
     if (screens[game.phase](game) !== shown) redraw();
   }
-  if (game.phase === 'question') {
+  if (['question', 'survey'].includes(game.phase)) {
     deadline = performance.now() + game.endsAt - game.now;
     updateClock();
   }
   connectionStatus(game.hostOnline ? '' : 'Waiting for the host to reconnect...');
+}
+
+// They pressed Leave, so nothing brings them back by itself, but one tap does.
+function leaveSeat() {
+  const session = JSON.parse(localStorage.getItem(sessionKey));
+  seat = { pin: game.pin, ...game.me };
+  goHome();
+  localStorage.setItem(sessionKey, JSON.stringify({ ...session, left: true }));
+}
+
+function rejoin() {
+  // Another tab may have given it up.
+  const { pin, token } = JSON.parse(localStorage.getItem(sessionKey) ?? '{}');
+  localStorage.setItem(sessionKey, JSON.stringify({ pin, token }));
+  send('resume', { pin, token });
 }
 
 function goHome() {
@@ -183,7 +324,8 @@ function goHome() {
 
 function reportError({ action, message }) {
   if (action === 'resume') {
-    const wasPlaying = !!game;
+    const wasPlaying = !!(game || seat);
+    seat = null;
     goHome();
     if (pendingPin !== null) lookUpInvite();
     // A game left over from another day is nothing to report.
@@ -191,6 +333,17 @@ function reportError({ action, message }) {
   }
   // A second tap on an answer that already counted.
   if (action === 'answer' && (game?.me?.answer || game?.me?.pick)) return;
+  if (action === 'answer' && picked) {
+    game.me.choice = picked.before;
+    picked = null;
+    repaint();
+  }
+  if (action === 'survey' && secret && !game.me.surveyed) {
+    Object.assign(secret, { done: false, step: 0, text: '' });
+    showSurvey();
+  }
+  // "Is this you?" was too late.
+  if (action === 'join' && dialog.open) dialog.close();
   const form = action === 'answer' ? $('#answer-form') : action === 'lookup' ? $('#pin-form') : ['join', 'playToo'].includes(action) ? $('#profile-form') : null;
   if (form) {
     const error = form.querySelector('.error');
@@ -216,34 +369,43 @@ function connectionStatus(text) {
 }
 
 function lookUpInvite() {
+  // Without a connection, onopen does it.
+  if (socket.readyState !== WebSocket.OPEN) return;
   send('lookup', { pin: pendingPin });
   pendingPin = null;
 }
 
 function connect() {
   clearTimeout(retry);
+  connectedAt = performance.now();
   const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
   socket = new WebSocket(`${protocol}://${location.host}/live`);
+  const attempt = socket;
+  setTimeout(() => { if (attempt.readyState === WebSocket.CONNECTING) attempt.close(); }, 6000);
   socket.onopen = () => {
-    const saved = localStorage.getItem(sessionKey);
+    const saved = JSON.parse(localStorage.getItem(sessionKey));
     // They may have been missing only because the connection was.
     ui.missing.clear();
+    reconnected = true;
     if (tv) send('tv');
-    else if (saved) send('resume', JSON.parse(saved));
+    else if (saved) send(saved.left ? 'peek' : 'resume', { pin: saved.pin, token: saved.token });
     else if (pendingPin !== null) lookUpInvite();
     connectionStatus('');
   };
   socket.onclose = event => {
     if (event.code === 4000) return connectionStatus('This game is open in another tab. Reload to play here.');
-    connectionStatus('Reconnecting to the game...');
-    retry = setTimeout(connect, 1200);
+    connectionStatus('Reconnecting...');
+    // Not a hundred phones in the same instant.
+    retry = setTimeout(connect, 800 + Math.random() * 800);
   };
   socket.onmessage = event => {
     const msg = JSON.parse(event.data);
-    if (msg.newYear) newYear = { year: msg.newYear.year, at: performance.now() + msg.newYear.at - msg.now };
     if (tv && 'banner' in msg) {
       sounds.volume = msg.volume;
       showBanner(msg.banner);
+      streamHeard = msg.stream.sound && msg.stream.show !== 'off';
+      quieten();
+      showStream(msg.stream, msg.volume, (id, problem) => send('stream', { id, problem }));
     }
     switch (msg.type) {
       case 'session':
@@ -263,8 +425,28 @@ function connect() {
       case 'error':
         reportError(msg);
         break;
+      case 'seat':
+        // Only on the title screen: by now they may be typing a name.
+        if (game || joinPin) break;
+        pendingPin = null;
+        seat = msg;
+        show();
+        break;
+      case 'noSeat':
+        localStorage.removeItem(sessionKey);
+        if (seat) {
+          seat = null;
+          show();
+        }
+        if (pendingPin !== null) lookUpInvite();
+        break;
+      case 'seatTaken':
+        modal(ui.isThisYou(msg));
+        seat = msg;
+        break;
       case 'left':
-        goHome();
+        if (msg.rejoin && game?.me) leaveSeat();
+        else goHome();
         if (msg.message) notice(msg.message);
         break;
     }
@@ -291,6 +473,11 @@ document.addEventListener('input', event => {
   if (event.target.name === 'name') draft.name = event.target.value;
   const error = event.target.form?.querySelector('.error');
   if (error) error.hidden = true;
+  if (event.target.form?.id === 'survey-form') {
+    Object.assign(secret, { text: event.target.value, error: '' });
+    repaint();
+    return;
+  }
   showReading();
 });
 
@@ -307,7 +494,8 @@ document.addEventListener('change', event => {
   }
   if (event.target.form?.id !== 'settings') return;
   const { name, value } = event.target;
-  settings[name] = name === 'pack' ? value : Number(value);
+  settings[name] = ['mode', 'pack'].includes(name) ? value : Number(value);
+  showStart();
 });
 
 // These events don't bubble, so catch them on the way down.
@@ -329,7 +517,12 @@ document.addEventListener('submit', event => {
       else send('join', { ...data, pin: joinPin });
       break;
     case 'settings':
-      send('start', settings);
+      send('start', game.solo ? { ...settings, mode: 'classic' } : settings);
+      break;
+    case 'survey-form':
+      if (surveyNumber() !== undefined) return answerSurvey(surveyNumber());
+      secret.error = ui.surveyRange(game.survey[secret.step]);
+      showSurvey();
       break;
     case 'answer-form':
       send('answer', { turn: game.turn, text: data.answer.trim() });
@@ -353,7 +546,11 @@ document.addEventListener('click', async event => {
         notice("This browser won't go full screen.");
       }
       break;
-    case 'back': goHome(); break;
+    case 'back':
+      // Left from "Is this you?", and not a seat this phone can have.
+      seat = null;
+      goHome();
+      break;
     case 'close': dialog.close(); break;
     case 'help': modal(ui.help()); break;
     case 'host': case 'solo': send('create', { solo: action === 'solo' }); break;
@@ -364,14 +561,48 @@ document.addEventListener('click', async event => {
       dialog.querySelector('input').focus();
       break;
     case 'exit':
-      if (game.phase === 'podium') send('leave');
-      else modal(ui.leavePrompt(game.host));
+      if (game.host && game.phase !== 'podium') {
+        modal(ui.endPrompt());
+        break;
+      }
+      if (game.phase !== 'podium') {
+        asking = setTimeout(() => {
+          stopAsking();
+          showNavigation(game?.phase);
+        }, 6000);
+        showNavigation(game.phase);
+        break;
+      }
+      send('leave');
+      break;
+    case 'stay':
+      stopAsking();
+      showNavigation(game.phase);
+      break;
+    case 'rejoin': rejoin(); break;
+    case 'someoneElse':
+      localStorage.removeItem(sessionKey);
+      pendingPin = seat.pin;
+      seat = null;
+      show();
+      lookUpInvite();
+      break;
+    case 'itsMe':
+      send('join', { pin: joinPin, name: seat.name, avatar: seat.avatar, back: true });
+      break;
+    case 'notMe':
+      dialog.close();
+      $('#profile-form [name=name]').select();
       break;
     case 'leave': case 'addBot': case 'watch': case 'again': send(action); break;
     case 'showOnTv':
       send(action);
       notice('Connecting to the TV. This can take half a minute.');
       break;
+    case 'vote': vote(Number(button.dataset.choice)); break;
+    case 'yes': case 'no': answerSurvey(action === 'yes'); break;
+    case 'skip': answerSurvey(null); break;
+    case 'previous': moveSurvey(-1); break;
     case 'reveal': case 'next': send(action, { turn: game.turn }); break;
     case 'magnitude': {
       const field = $('#answer-form input');
@@ -390,16 +621,16 @@ document.addEventListener('pointerdown', event => {
 document.addEventListener('keydown', () => sounds.unlock());
 document.addEventListener('fullscreenchange', tools);
 // A phone that wakes up can hold a dead connection that still looks open, so make a new one.
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !game || tv || socket.readyState === WebSocket.CONNECTING) return;
-  socket.onclose = socket.onmessage = null;
+function wake() {
+  if (document.hidden || socket.readyState === WebSocket.CONNECTING && performance.now() - connectedAt < 3000) return;
+  if (socket.readyState === WebSocket.OPEN && (!game || tv)) return;
+  socket.onopen = socket.onclose = socket.onmessage = null;
   socket.close();
   connect();
-});
-setInterval(() => {
-  updateClock();
-  updateNewYear();
-}, 120);
+}
+document.addEventListener('visibilitychange', wake);
+for (const event of ['online', 'pageshow']) addEventListener(event, wake);
+setInterval(updateClock, 120);
 tools();
 if (tv) {
   document.body.classList.add('tv');

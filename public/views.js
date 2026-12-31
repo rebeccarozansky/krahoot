@@ -1,4 +1,4 @@
-import { avatars, creatures, crunchy, durations, formatNumber, lengths, memes, nameLimit, packs, parseNumber, picture, placePoints, tiers } from './rules.js';
+import { avatars, creatures, crunchy, durations, formatNumber, lengths, memes, modes, nameLimit, packs, parseNumber, picture, placePoints, tiers } from './rules.js';
 
 const paths = {
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.4 9a2.7 2.7 0 1 1 4.2 2.25Q12 12 12 13.7M12 17h.01"/>',
@@ -75,6 +75,11 @@ export function navigation(screen, host, canCast) {
     + (canCast ? button('showOnTv', `${icon('tv', 20)} <span>Show on TV</span>`, 'tool show-on-tv') : '');
 }
 
+// In place of the buttons at the top. "Stay" is where "Leave" was, so a double tap changes nothing.
+export function leaveQuestion() {
+  return `${button('stay', 'Stay', 'tool')}<p role="alert">Leave? You can come back.</p>${button('leave', 'Leave', 'tool')}`;
+}
+
 export function waitingTv(link) {
   return `<section class="hero">
     <h1><img src="/logo.svg" alt="Krahoot"></h1>
@@ -107,6 +112,26 @@ export function home(canHost) {
     </div>
     ${avatar('Puffer')}
   </section>`;
+}
+
+// After Leave: one tap and they have their seat again.
+export function rejoin(seat) {
+  return `<section class="hero back">
+    <h1><img src="/logo.svg" alt="Krahoot"></h1>
+    ${avatar(seat.avatar ?? 'Puffer', 'moving')}
+    ${button('rejoin', seat.name ? `Rejoin as ${escapeText(seat.name)}` : 'Rejoin the game')}
+    <p>Your place and your score are kept.</p>
+    ${button('someoneElse', `${seat.name ? `Not ${escapeText(seat.name)}? ` : ''}Join as someone else`, 'soft-button')}
+  </section>`;
+}
+
+export function isThisYou(seat) {
+  return `<h2 id="dialog-title">Is this you?</h2>
+    <div class="seat">${avatar(seat.avatar, 'moving')}
+      <div><p class="winner-name" style="${fit(seat.name)}">${escapeText(seat.name)}</p>
+      <p>is in this game, but away right now.</p></div></div>
+    ${button('itsMe', "Yes, I'm back")}
+    ${button('notMe', 'No, change name', 'button secondary')}`;
 }
 
 const choices = (title, group, chosen) => `<div role="group" aria-label="${title}">
@@ -151,6 +176,29 @@ export function fitRoster() {
   do node.dataset.size = size; while (node.scrollHeight > node.clientHeight && ++size < 9);
 }
 
+const modeLines = {
+  classic: 'Rarer answers score more',
+  room: 'How well do you know everyone here?',
+  teams: 'Each team votes on its answer',
+  last: 'One wrong answer and you are out',
+};
+
+const modeChoice = chosen => `<fieldset class="modes">
+    <legend>Choose a game</legend>
+    ${Object.entries(modes).map(([mode, label]) => `<label>
+      <input type="radio" name="mode" value="${mode}" ${mode === chosen ? 'checked' : ''}>
+      <span><b>${label}</b> ${modeLines[mode]}</span></label>`).join('')}
+  </fieldset>`;
+
+const fewest = { classic: 1, room: 3, teams: 2, last: 2 };
+
+// Why the chosen game can't start yet, or nothing.
+export function missingPlayers(s, mode) {
+  const here = s.roster.filter(p => p.online).length;
+  if (s.solo || here >= fewest[mode]) return '';
+  return `${modes[mode]} needs at least ${plural(fewest[mode], 'player', 'players')}. ${here ? `Only ${here} ${here === 1 ? 'is' : 'are'} here.` : 'Nobody is here yet.'}`;
+}
+
 export function lobby(s, settings) {
   return `<section class="lobby">
     <h1 class="page-title">${s.solo ? 'Solo game' : s.host || s.tv ? 'Game lobby' : "You're in!"}</h1>
@@ -162,6 +210,7 @@ export function lobby(s, settings) {
       </div>
       <img src="/qr/${s.pin}?${new URL(s.link).host}" alt="Scan to join game ${s.pin}" class="qr">
     </div>` : `<p class="subheading">${s.solo ? 'Beat five bots with your rarest answers.' : `Game PIN: ${formatPin(s.pin)}`}</p>`}
+    ${s.notice ? `<p class="lobby-notice" role="status">${escapeText(s.notice)}</p>` : ''}
     ${s.me && !s.host ? `<div class="me">${avatar(s.me.avatar, 'moving')}${name(s.me)}</div>` : ''}
     <div class="guest-panel">
       <div class="roster-heading">
@@ -173,10 +222,12 @@ export function lobby(s, settings) {
       </div>
       <div class="roster" aria-live="polite">${roster(s)}</div>
       ${s.host ? `<form id="settings" class="settings">
+        ${s.solo ? '' : modeChoice(settings.mode)}
         <select name="pack" aria-label="Kind of questions">${options(packs, settings.pack)}</select>
         <select name="length" aria-label="Number of questions">${options(lengths, settings.length, 'questions')}</select>
         <select name="seconds" aria-label="Seconds per question">${options(durations, settings.seconds, 'seconds')}</select>
-        <button class="button primary" ${s.roster.some(p => p.online) ? '' : 'disabled'}>Start game</button>
+        <p id="start-note" role="status">${missingPlayers(s, settings.mode)}</p>
+        <button class="button primary" ${missingPlayers(s, settings.mode) ? 'disabled' : ''}>Start game</button>
       </form>` : '<p class="waiting muted">Waiting for the host to start</p>'}
     </div>
   </section>`;
@@ -217,11 +268,13 @@ function answerArea(s) {
     const answer = s.unit ? `${s.me.answer} ${s.unit}` : s.me.answer;
     return `<p class="locked">${eyes(1)}${icon('check')} Locked in <b style="${fit(answer)}">${escapeText(answer)}</b></p>`;
   }
+  // About the people here only the unread emails get that high.
+  const words = !s.people ? ['thousand', 'million', 'billion'] : s.unit === 'emails' ? ['thousand'] : [];
   if (s.unit) return `<form id="answer-form" class="guess">
     <input name="answer" type="text" aria-label="Your guess, in ${escapeText(s.unit)}" aria-describedby="reading" placeholder="Your guess"
       maxlength="80" enterkeyhint="send" autocomplete="off" autocorrect="off" spellcheck="false" required>
     <p id="reading" role="status">${escapeText(s.unit)}</p>
-    <div class="magnitudes">${['thousand', 'million', 'billion'].map(word => button('magnitude', word, 'soft-button')).join('')}</div>
+    ${words.length ? `<div class="magnitudes">${words.map(word => button('magnitude', word, 'soft-button')).join('')}</div>` : ''}
     <button class="button primary">Lock in</button>
     <p class="error" role="alert" hidden></p>
   </form>`;
@@ -233,7 +286,189 @@ function answerArea(s) {
   </form>`;
 }
 
+const plural = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+const lateLine = s => s.tv ? `<p class="late">Join at <b>${address(s.link)}</b><br>with PIN <b>${formatPin(s.pin)}</b></p>` : '';
+const timer = s => `<span id="timer" role="timer" aria-label="Seconds remaining"><b>${s.seconds}</b></span>`;
+const endButton = s => s.host ? button('reveal', 'End question', 'tool') : '';
+const meLine = (s, text) => s.me ? `<div class="my-score">${avatar(s.me.avatar)} ${name(s.me)} <b>${text}</b></div>` : '';
+
+export const surveyRange = ({ min, max }) => `Enter a number from ${formatNumber(min)} to ${formatNumber(max)}`;
+
+// Guess the room, before the questions. Whoever has no phone in hand, the TV or a host who only watches, sees how far they are.
+export function survey(s) {
+  return s.draft ? surveyCard(s) : `<section class="round survey-wait">
+    <div class="question-info"><b>Guess the room</b>${lateLine(s)}${timer(s)}</div>
+    <h1>Secret survey</h1>
+    <p>Answer on your phone.</p>
+    <p>Nobody sees your answers. Only totals for the whole room are shown.</p>
+    <div class="done-count"><span class="eyes-shut">${eyes()}</span><strong>${s.locked}</strong> <span>of ${s.size} done</span></div>
+    <div class="question-footer">${s.host ? button('reveal', 'End survey', 'tool') : ''}</div>
+  </section>`;
+}
+
+function surveyCard(s) {
+  const { step, done, error, text } = s.draft;
+  const item = s.survey[step];
+  return `<section class="round survey ${done ? 'done' : ''}">
+    <div class="question-info">
+      <b>${done ? 'Secret survey' : `Secret survey, ${step + 1} of ${s.survey.length}`}</b>
+      <b><span id="answers">${s.locked} of ${s.size}</span> done</b>
+      ${timer(s)}
+    </div>
+    ${done ? `<div class="survey-item">
+      <span class="eyes-shut">${eyes()}</span>
+      <h1>Your secrets are safe</h1>
+      <p class="hint">Next, everyone guesses the room's totals. Waiting for the others.</p>
+    </div>` : `<div class="survey-item">
+      <h1 style="${fit(item.prompt)}">${escapeText(item.prompt)}</h1>
+      ${item.kind === 'number' ? `<form id="survey-form" novalidate>
+        <input name="value" type="text" inputmode="decimal" value="${escapeText(text)}" placeholder="Your number" aria-label="${escapeText(item.prompt)}"
+          aria-describedby="survey-note" maxlength="12" autocomplete="off" enterkeyhint="next">
+        <button class="button primary">Next</button>
+        <p id="survey-note" role="status" class="${error ? 'error' : ''}">${error || `${escapeText(item.unit)}, ${formatNumber(item.min)} to ${formatNumber(item.max)}`}</p>
+      </form>` : `<div class="yes-no">${button('yes', 'Yes', 'button')}${button('no', 'No', 'button')}</div>`}
+      <div class="survey-ways">
+        ${step ? button('previous', `${icon('back', 18)} Back`, 'soft-button') : '<span></span>'}
+        ${button('skip', 'Skip this one', 'soft-button')}
+      </div>
+    </div>`}
+    <p class="secret">Your answers stay secret. Only the room's totals are shown.</p>
+    ${s.host ? `<div class="question-footer">${button('reveal', 'End survey', 'tool')}</div>` : ''}
+  </section>`;
+}
+
+const letters = 'ABCD';
+const teamName = team => `${escapeText(team.name)} team`;
+const myTeam = s => s.teams.find(team => team.id === s.me?.team);
+const worth = s => `<mark>Worth ${score(s.worth)}</mark>`;
+
+function teamPanels(s) {
+  const results = s.phase === 'results';
+  return `<ul class="team-panels">${s.teams.map(team => `<li class="team-${team.id} ${team.size ? '' : 'empty'} ${team.id === s.me?.team ? 'you' : ''}">
+      <b class="team-name">${escapeText(team.name)}</b>
+      <strong>${score(team.score)}</strong>
+      ${results ? `<span class="gained ${team.gained ? '' : 'none'}">${team.gained ? `+${score(team.gained)}` : '+0'}</span>`
+        : `<span class="voted" style="--share:${team.size ? team.locked / team.size : 0}">${team.size ? `${team.locked} of ${team.size} voted` : 'Nobody here'}</span>`}
+    </li>`).join('')}</ul>`;
+}
+
+function teamQuestion(s) {
+  const team = myTeam(s);
+  const votes = s.me?.votes ?? [0, 0, 0, 0];
+  const most = Math.max(...votes, 1);
+  const chosen = s.me?.choice;
+  return `<section class="round ${team ? `my-team team-${team.id}` : 'team-show'}">
+    <div class="question-info">
+      ${team ? `<b class="team-name">${teamName(team)}</b>` : ''}
+      <b>Question ${s.number} of ${s.rounds}</b>
+      ${worth(s)}
+      ${lateLine(s)}
+      ${timer(s)}
+    </div>
+    <div class="question-card"><h1 style="${fit(s.prompt)}">${escapeText(s.prompt)}</h1></div>
+    <div class="options">${s.options.map((option, i) => {
+      const inside = `<b class="letter">${letters[i]}</b><span style="${fit(option)}">${escapeText(option)}</span>`;
+      return team ? `<button type="button" class="option" data-action="vote" data-choice="${i}" aria-pressed="${chosen === i}" style="--share:${votes[i] / most}">
+        ${inside}<b class="count" aria-label="${plural(votes[i], 'vote', 'votes')} in your team">${votes[i] || ''}</b></button>` : `<div class="option">${inside}</div>`;
+    }).join('')}</div>
+    ${team ? `<p class="hint">${chosen == null ? "Tap an answer. Your team's top pick is the one that counts."
+      : `You voted ${letters[chosen]}. Tap another to switch, until time is up.`}</p>` : teamPanels(s)}
+    <div class="question-footer">${meLine(s, `${s.me?.score} right`)}${endButton(s)}</div>
+  </section>`;
+}
+
+// Builds up, on the TV and on the phones alike: what each team said, then the right answer, then the points. See .reveal in style.css.
+function teamResults(s) {
+  const last = s.number === s.rounds;
+  const team = myTeam(s);
+  const said = team && (team.choice == null ? 'Nobody on your team voted' : `Your team said <b>${letters[team.choice]}, ${escapeText(s.options[team.choice])}</b>`);
+  return `<section class="results team-results reveal">
+    ${team ? `<div class="result-note team-${team.id}">
+      <p class="team-name">${teamName(team)}</p>
+      <p>${said}</p>
+      <div class="verdict">
+        <strong style="--chars:${score(team.gained).length + 1}">+${score(team.gained)}</strong>
+        <p><b>${team.right ? 'Right!' : `${team.choice == null ? 'It was' : "Wrong. It's"} ${letters[s.correct]}, ${escapeText(s.options[s.correct])}`}</b>${
+          s.me.choice != null && (s.me.choice === s.correct) !== !!team.right ? `<br>${team.right ? 'You voted for something else.' : 'You had it right yourself.'}` : ''}</p>
+      </div>
+    </div>` : ''}
+    <h1 class="page-title">Question ${s.number} of ${s.rounds} ${worth(s)}</h1>
+    <p class="subheading" style="${fit(s.prompt)}">${escapeText(s.prompt)}</p>
+    <ul class="options">${s.options.map((option, i) => `<li class="option ${i === s.correct ? 'right' : 'wrong'}">
+      <b class="letter">${i === s.correct ? icon('check', 30) : letters[i]}</b><span style="${fit(option)}">${escapeText(option)}${i === s.correct ? '<small>Right answer</small>' : ''}</span>
+      <span class="picks">${s.teams.map((t, order) => t.choice === i ? `<b class="team-${t.id}" style="--order:${order}">${escapeText(t.name)}</b>` : '').join('')}</span>
+    </li>`).join('')}</ul>
+    ${teamPanels(s)}
+    ${proceed(s, last)}
+  </section>`;
+}
+
+const proceed = (s, last, next = 'question') => `${s.host ? button('next', last ? 'Show podium' : `Next ${next}`, 'button primary proceed') : ''}
+  ${s.auto ? `<p class="waiting">${last ? 'The podium' : `The next ${next}`} is coming</p>` : s.host ? '' : '<p class="waiting">Waiting for the host</p>'}`;
+
+const standing = alive => `<strong>${alive}</strong> <span>still in</span>`;
+
+// Also for someone who comes back and wasn't there when it happened.
+const whyOut = ({ wentOut }) => !wentOut ? 'You joined after the start'
+  : `${wentOut.missed ? 'No answer to' : 'Wrong on'} statement ${wentOut.number}`;
+
+function lastQuestion(s) {
+  const chosen = s.me?.choice;
+  return `<section class="round last-round ${s.me && !s.me.alive ? 'is-out' : ''}">
+    <div class="question-info">
+      <b>Statement ${s.number}</b>
+      <b><span id="answers">${s.locked}/${s.size}</span> answered</b>
+      ${lateLine(s)}
+      ${timer(s)}
+    </div>
+    ${s.me ? `<p class="fate"><b>${s.me.alive ? "You're in" : "You're out"}</b> ${s.me.alive ? `${s.alive} of ${s.started} left` : whyOut(s.me)}</p>` : ''}
+    <div class="question-card"><h1 style="${fit(s.prompt)}">${escapeText(s.prompt)}</h1></div>
+    <div class="last-foot">
+      ${s.me ? '' : `<p class="alive-count">${standing(s.alive)}</p>`}
+      <div class="true-false">${s.options.map((option, i) => s.me ? `<button type="button" class="button side-${i}" data-action="vote" data-choice="${i}"
+          aria-pressed="${chosen === i}" ${chosen == null || chosen === i ? '' : 'disabled'}>${chosen === i ? icon('check', 34) : ''}${option}</button>`
+        : `<b class="side-${i}">${option}</b>`).join('')}</div>
+    </div>
+    ${s.me ? `<p class="hint">${chosen == null ? `${s.me.alive ? '' : 'Keep playing for fun. '}One tap, and it is final.` : `Locked in: ${s.options[chosen]}.`}</p>` : ''}
+    ${s.host ? `<div class="question-footer">${endButton(s)}</div>` : ''}
+  </section>`;
+}
+
+function fateNote(s) {
+  const { me } = s;
+  const right = me.choice === s.correct;
+  const [title, line] = me.alive ? ["You're in", right ? `Right. ${plural(s.alive, 'player is', 'players are')} still in.` : "Everyone still in got it wrong, so nobody goes out."]
+    : me.out ? ["You're out", `${me.choice == null ? 'No answer in time' : 'Wrong this time'}. Keep playing for fun, there's more to guess.`]
+    : [right ? 'Right!' : me.choice == null ? 'No answer' : 'Wrong', `You're out. ${whyOut(me)}. Keep playing for fun.`];
+  return `<div class="result-note ${me.alive ? 'safe' : me.out ? 'just-out shut' : right ? '' : 'shut'}">
+    <p>${me.choice == null ? "You didn't answer" : `You said <b>${s.options[me.choice]}</b>`}</p>
+    <div class="verdict">${eyes()}<strong style="--chars:${title.length}">${title}</strong><p>${line}</p></div>
+  </div>`;
+}
+
+const chips = players => players.map(p => `<div class="player-chip">${avatar(p.avatar)}${name(p)}</div>`).join('');
+
+function lastResults(s) {
+  return `<section class="results last-results reveal">
+    ${s.me ? fateNote(s) : ''}
+    <div class="fact">
+      <h1 class="page-title">Statement ${s.number}</h1>
+      <p class="subheading" style="${fit(s.prompt)}">${escapeText(s.prompt)}</p>
+      <p class="answer-word side-${s.correct}"><b>${s.options[s.correct]}</b></p>
+      <p class="why">${escapeText(s.fact)}</p>
+    </div>
+    <p class="alive-count">${standing(s.alive)}</p>
+    <div class="out">
+      <h2>${s.out.length ? `${s.out.length} just went out` : s.spared ? 'Everyone missed it, so nobody goes out' : 'Nobody went out'}</h2>
+      ${s.out.length ? `<div class="roster ${s.out.length > 20 ? 'faces' : ''}">${chips(s.out)}</div>` : ''}
+    </div>
+    ${proceed(s, s.over, 'statement')}
+  </section>`;
+}
+
 export function question(s) {
+  if (s.mode === 'teams') return teamQuestion(s);
+  if (s.mode === 'last') return lastQuestion(s);
   return `<section class="round q${s.number % 3}${s.unit ? ' numbers' : ''}">
     <div class="question-info">
       <b>Question ${s.number} of ${s.rounds}</b>
@@ -243,7 +478,7 @@ export function question(s) {
     </div>
     <div class="question-card">
       <h1 style="${fit(s.prompt)}">${escapeText(s.prompt)}</h1>
-      <p class="hint">${doubled(s)}${s.unit ? 'Closest guess gets the most points. Same guess, same points.'
+      <p class="hint">${doubled(s)}${s.people ? `From ${plural(s.people, 'person', 'people')} here. ` : ''}${s.unit ? s.people ? 'Closest guess gets the most points.' : 'Closest guess gets the most points. Same guess, same points.'
         : 'Say the same as someone else and you split the points.'}</p>
       <div id="answer-area">${answerArea(s)}</div>
     </div>
@@ -306,12 +541,14 @@ function resultNote(s) {
 }
 
 export function results(s) {
+  if (s.mode === 'teams') return teamResults(s);
+  if (s.mode === 'last') return lastResults(s);
   const last = s.number === s.rounds;
   return `<section class="results${s.unit ? ' numbers' : ''}">
     ${s.me ? resultNote(s) : ''}
     <h1 class="page-title">Round ${s.number} results ${doubled(s)}</h1>
     <p class="subheading" style="${fit(s.prompt)}">${escapeText(s.prompt)}</p>
-    ${s.unit ? `<p class="truth" style="--chars:${Math.max(4, formatNumber(s.truth).length)}"><b>${formatNumber(s.truth)}</b> ${escapeText(s.unit)}</p>` : ''}
+    ${s.unit ? `<p class="truth" style="--chars:${Math.max(4, formatNumber(s.truth).length)}"><b>${formatNumber(s.truth)}</b> ${escapeText(s.unit)}${s.people ? ` <small>from ${plural(s.people, 'person', 'people')}</small>` : ''}</p>` : ''}
     <div class="boards">
       ${board('main', s.unit ? 'Closest guesses' : 'Best answers', s.rarest.map((p, i) => answerRow(p, i, s)),
         s.unit ? 'No guesses this time.' : 'No answers locked in this time.')}
@@ -337,17 +574,45 @@ function confetti() {
   return `<div class="confetti" aria-hidden="true">${pieces}</div>`;
 }
 
-export function timeLeft(ms, year) {
-  const s = Math.ceil(ms / 1000);
-  const two = n => String(n).padStart(2, '0');
-  return `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)} until ${year}`;
+const finish = s => s.host ? button('again', 'Play again', 'button primary proceed') : '<p class="waiting">Waiting for the host</p>';
+
+function teamPodium(s) {
+  const placed = s.teams.map(team => ({ ...team, place: 1 + s.teams.filter(other => other.score > team.score).length }));
+  const winners = placed.filter(team => team.place === 1);
+  const [first, second, third, fourth] = placed;
+  const mine = placed.find(team => team.id === s.me?.team);
+  return `<section class="podium team-podium">
+      ${confetti()}
+      <h1 class="page-title">${winners.length > 1 ? "It's a tie" : `${teamName(first)} wins`}</h1>
+      <ol class="steps">${[third, first, second, fourth].filter(Boolean).map(team => `<li class="step place-${team.place} team-${team.id}" aria-label="Place ${team.place}">
+        ${eyes(team.place - 1)}
+        <div class="stand"><span class="winner-name" style="${fit(team.name)}">${escapeText(team.name)}</span><b>${team.place}</b><strong>${score(team.score)} pts</strong></div>
+      </li>`).join('')}</ol>
+      ${s.star ? `<div class="star">${avatar(s.star.avatar, 'moving')}<div><p>Star player</p><p class="winner-name" style="${fit(s.star.name)}">${escapeText(s.star.name)}</p>
+        <p>${s.star.score} of ${s.rounds} right</p></div></div>` : ''}
+      ${mine ? `<p class="placement">Your team, ${escapeText(mine.name)}, finished <strong>#${mine.place}</strong>. You got <strong>${s.me.score} right</strong>.</p>` : ''}
+      ${finish(s)}
+    </section>`;
 }
 
-export function happyNewYear(year) {
-  return `${confetti()}<h1>Happy New Year!</h1><b>${year}</b>`;
+function lastPodium(s) {
+  const [winner] = s.winners;
+  const alone = s.winners.length === 1;
+  const others = s.leaders.filter(p => !s.winners.some(w => w.id === p.id));
+  return `<section class="podium last-podium ${alone ? 'alone' : ''}">
+      ${confetti()}
+      ${alone ? `<div class="survivor">${avatar(winner.avatar, 'moving')}<h1 class="page-title"><span class="winner-name" style="${fit(winner.name)}">${escapeText(winner.name)}</span> is the last one standing</h1></div>`
+        : `<h1 class="page-title">${s.winners.length ? `${s.winners.length} last ones standing` : 'Nobody is left'}</h1>
+      <div class="roster" data-winners="${Math.min(s.winners.length, 9)}">${chips(s.winners)}</div>`}
+      ${others.length ? `<div class="lasted"><h2>Lasted longest</h2><ol>${others.slice(0, 4).map(p => `<li>${avatar(p.avatar)}${name(p)}<b>${plural(p.survived, 'statement', 'statements')}</b></li>`).join('')}</ol></div>` : ''}
+      ${s.me ? `<p class="placement">${s.winners.some(w => w.id === s.me.id) ? 'You made it to the end!' : `You lasted <strong>${plural(s.me.survived, 'statement', 'statements')}</strong>. ${whyOut(s.me)}.`}</p>` : ''}
+      ${finish(s)}
+    </section>`;
 }
 
 export function podium(s) {
+  if (s.mode === 'teams') return teamPodium(s);
+  if (s.mode === 'last') return lastPodium(s);
   const [first, second, third, ...others] = s.leaders;
   return `<section class="podium">
       ${confetti()}
@@ -356,8 +621,7 @@ export function podium(s) {
       <div class="runners">${others.map((p, i) =>
         `<div><b>${i + 4}</b> ${avatar(p.avatar)}${name(p)}<strong>${score(p.score)} pts</strong></div>`).join('')}</div>
       ${s.me ? `<p class="placement">You finished <strong>#${s.me.place}</strong> with <strong>${score(s.me.score)} pts</strong></p>` : ''}
-      ${s.host ? button('again', `Play again`, 'button primary proceed')
-        : '<p class="waiting">Waiting for the host</p>'}
+      ${finish(s)}
     </section>`;
 }
 
@@ -367,6 +631,11 @@ export function help() {
   return `<h2 id="dialog-title">How to play</h2>
     <div class="instructions">
       <p><b>Get together.</b> Scan the QR code on the TV, or type in the game PIN.</p>
+      <p>The host picks one of four games.</p>
+      <p><b>${modes.room}.</b> Answer a short secret survey about yourself, then guess the numbers for everyone here, like the average age. Only totals are shown.</p>
+      <p><b>${modes.teams}.</b> You're put in a team. Everyone votes on the same question, and your team's top pick is its answer. Later questions are worth more.</p>
+      <p><b>${modes.last}.</b> True or false? One wrong answer and you're out, but you can keep playing for fun. The last player left wins.</p>
+      <p><b>${modes.classic}.</b> The rarer your answer, the more it's worth. Here is how that one works:</p>
       <p><b>Type a rare answer.</b> Everyone gets the same prompt, like "Name something that beeps." The rarer your answer, the more it's worth. If it's not on the list, try another.</p>
       <p><b>Be the only one.</b> Say the same as someone else and you split the points.</p>
       ${rarityScale()}
@@ -376,9 +645,9 @@ export function help() {
     ${button('close', 'Got it')}`;
 }
 
-export function leavePrompt(host) {
-  return `<h2 id="dialog-title">${host ? 'End the game?' : 'Leave the game?'}</h2>
-    <p class="muted">${host ? 'This will close the game for everyone.' : 'You will lose your points.'}</p>
+export function endPrompt() {
+  return `<h2 id="dialog-title">End the game?</h2>
+    <p class="muted">This will close the game for everyone.</p>
     <div class="confirm">${button('close', 'Cancel', 'button secondary')}
-    ${button('leave', host ? 'End game' : 'Leave game')}</div>`;
+    ${button('leave', 'End game')}</div>`;
 }

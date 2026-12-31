@@ -1,7 +1,14 @@
-import { durations, lengths, packs } from './rules.js';
+import { durations, lengths, modes, packs } from './rules.js';
 
 const $ = selector => document.querySelector(selector);
 const saved = 'krahoot-admin';
+// What each game is, which settings it uses, and how many players it takes to start.
+const games = {
+  classic: { about: 'Name something on the list. Rarer answers score more.', uses: ['pack', 'length', 'seconds'], needs: 1 },
+  room: { about: 'Everyone answers about themselves in secret, then guesses the averages.', uses: ['length', 'seconds'], needs: 3 },
+  teams: { about: 'Up to four teams. The answer most of a team picks is its answer.', uses: ['length', 'seconds'], needs: 2 },
+  last: { about: 'True or false. One wrong answer and you are out.', uses: [], needs: 2 },
+};
 const rows = new Map();
 // Where each command was last used, so that a failure is shown there.
 const places = {};
@@ -91,26 +98,71 @@ function nextStep() {
   switch (state.pin && state.phase) {
     case 'lobby': return ['start', 'Start'];
     case 'question': return ['reveal', 'End question'];
-    case 'results': return ['next', state.number === state.rounds ? 'Show the podium' : 'Next question'];
-    case 'podium': return ['again', 'Play again'];
+    case 'survey': return ['reveal', 'Start guessing'];
+    case 'results': return ['next', state.number === state.rounds || (state.mode === 'last' && state.alive <= 1) ? 'Show the podium' : state.mode === 'last' ? 'Next statement' : 'Next question'];
+    case 'podium': return ['again', 'Back to the lobby'];
     default: return ['create', 'Create game'];
   }
+}
+
+function statusText() {
+  const { phase, mode, locked, size, alive, started, worth } = state;
+  const people = `${size} ${size === 1 ? 'player' : 'players'}`;
+  const standing = `${alive} of ${started} still in`;
+  switch (phase) {
+    case 'survey': return `${locked} of ${size} done`;
+    case 'question': {
+      const answered = `${locked} of ${size} answered`;
+      return mode === 'last' ? `${standing}, ${answered}` : mode === 'teams' ? `${answered}, for ${worth} points` : answered;
+    }
+    case 'results': return mode === 'last' ? standing : 'Showing the results';
+    case 'podium': return `Game over, ${people}`;
+    default: return state.notice ?? `${people} in`;
+  }
+}
+
+function renderTeams() {
+  const { phase, teams = [] } = state;
+  const list = $('#teams');
+  list.hidden = !teams.length;
+  while (list.children.length > teams.length) list.lastChild.remove();
+  teams.forEach(({ name, score, size, locked, gained }, i) => {
+    const row = list.children[i] ?? list.appendChild(document.createElement('li'));
+    if (!row.children.length) row.innerHTML = '<b></b><span></span><strong></strong>';
+    text(row.children[0], name);
+    text(row.children[1], phase === 'question' ? `${locked} of ${size} answered` : phase === 'results' ? `+${gained}` : '');
+    text(row.children[2], score.toLocaleString('en-US'));
+  });
+}
+
+function renderStream() {
+  const { connected, stream } = state.tv;
+  $(`#show [value=${stream.show}]`).checked = true;
+  for (const radio of document.querySelectorAll('#show input')) radio.disabled = !stream.id;
+  $('#stream-sound').checked = stream.sound;
+  const link = `youtu.be/${stream.id}`;
+  $('#stream-now').classList.toggle('error', !!stream.problem);
+  text($('#stream-now'), stream.problem || (!stream.id ? 'Paste the link of a video or live stream.'
+    : stream.show === 'off' ? `Ready: ${link}`
+      : connected ? `On the TV: ${link}` : `${link} starts when the game is on the TV.`));
 }
 
 function render() {
   const { phase, players, tv } = state;
   const asking = phase === 'question' || phase === 'results';
-  const people = `${state.size} ${state.size === 1 ? 'player' : 'players'}`;
-  text($('#phase'), asking ? `Question ${state.number} of ${state.rounds}`
-    : { lobby: 'Lobby', podium: 'Podium' }[phase] ?? 'No game running');
-  $('#clock').hidden = phase !== 'question';
-  $('#prompt').hidden = !asking;
-  text($('#prompt'), state.prompt ?? '');
+  const running = ['survey', 'question'].includes(phase);
+  const { mode } = state;
+  // Last one standing ends when it ends.
+  text($('#phase'), asking ? mode === 'last' ? `Statement ${state.number}` : `Question ${state.number} of ${state.rounds}`
+    : { lobby: 'Lobby', survey: 'Secret survey', podium: 'Podium' }[phase] ?? 'No game running');
+  $('#clock').hidden = !running;
+  $('#prompt').hidden = !asking && phase !== 'survey';
+  text($('#prompt'), phase === 'survey' ? 'Everyone is answering about themselves. Nobody sees the answers, not even you.' : state.prompt ?? '');
   renderRefused(asking);
   $('#status').hidden = !phase;
   $('#guest').hidden = state.adminRun !== false;
-  text($('#status'), phase === 'question' ? `${state.locked} of ${state.size} answered`
-    : phase === 'results' ? 'Showing the results' : phase === 'podium' ? `Game over, ${people}` : `${people} in`);
+  text($('#status'), statusText());
+  renderTeams();
   $('#pin').hidden = !state.pin;
   text($('#pin dd'), state.pin ? `${state.pin.slice(0, 3)} ${state.pin.slice(3)}` : '');
   text($('#address dd'), new URL(state.link ?? state.home).host);
@@ -127,7 +179,11 @@ function render() {
     main.dataset.step = step;
   }
   text(main, label);
-  main.disabled = !!mainTimer || (step === 'start' && !players.some(p => p.online));
+  const chosen = chosenMode();
+  const { needs } = games[chosen];
+  const short = step === 'start' && players.filter(p => p.online).length < needs;
+  main.disabled = !!mainTimer || short;
+  text($('#why'), short ? needs === 1 ? 'Waiting for someone to join.' : `${modes[chosen]} needs at least ${needs} players.` : '');
 
   if (tv.volume) loud = tv.volume;
   if (performance.now() > volumeHeld) {
@@ -142,6 +198,7 @@ function render() {
   $('#tv').disabled = tv.casting;
   text($('#banner-now'), tv.banner ? `Showing now: ${tv.banner}` : 'No message showing');
   $('#clear').disabled = !tv.banner;
+  renderStream();
 
   $('#game').hidden = !state.pin;
   $('#auto').checked = state.auto;
@@ -149,11 +206,14 @@ function render() {
   $('#players').hidden = !state.pin;
   text($('#count'), String(state.size));
   $('#empty').hidden = players.length > 0;
+  $('#points-note').hidden = !phase || phase === 'lobby' || mode !== 'teams';
+  // Not even back in the lobby: the server refuses them until another game starts.
+  $('#list').classList.toggle('pointless', mode === 'last');
   renderPlayers();
 }
 
 function tick() {
-  if (state?.phase === 'question') text($('#clock'), String(Math.max(0, Math.ceil((deadline - performance.now()) / 1000))));
+  if (['survey', 'question'].includes(state?.phase)) text($('#clock'), String(Math.max(0, Math.ceil((deadline - performance.now()) / 1000))));
 }
 
 function showVolume() {
@@ -198,7 +258,7 @@ function renderRefused(asking) {
     slot.row.inert = false;
     fillSlot(slot, group);
   }
-  $('#refused').hidden = !asking;
+  $('#refused').hidden = !asking || state.mode !== 'classic';
   $('#refused').classList.toggle('none', !!state.unit);
   text($('#refused-count'), String(slots.filter(slot => !slot.row.inert).length));
 }
@@ -221,6 +281,14 @@ function newRow({ id, name }) {
   return row;
 }
 
+// Points, or what a player's score is in this game.
+function scoreText({ score, team, alive }) {
+  const inLobby = state.phase === 'lobby';
+  if (state.mode === 'teams' && !inLobby) return `${state.teams.find(t => t.id === team)?.name ?? ''}, ${score} right`;
+  if (state.mode === 'last' && !inLobby) return alive ? 'Still in' : 'Out';
+  return score.toLocaleString('en-US');
+}
+
 function renderPlayers() {
   const list = $('#list');
   // Rows keep their places just after a tap, so the next tap can't land on someone else.
@@ -238,8 +306,8 @@ function renderPlayers() {
   state.players.forEach((player, i) => {
     const row = rows.get(player.id) ?? (wait <= 0 && newRow(player));
     if (!row) return;
-    text(row.querySelector('.score'), player.score.toLocaleString('en-US'));
-    text(row.querySelector('.note'), !player.online ? 'Offline' : state.phase === 'question' && player.locked ? 'Answered' : player.bot ? 'Bot' : '');
+    text(row.querySelector('.score'), scoreText(player));
+    text(row.querySelector('.note'), !player.online ? 'Offline' : state.phase === 'survey' && player.locked ? 'Done' : state.phase === 'question' && player.locked ? 'Answered' : player.bot ? 'Bot' : '');
     if (wait <= 0 && list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null);
   });
 }
@@ -278,8 +346,8 @@ function setVolume(value, from) {
 
 $('#main').addEventListener('click', event => {
   const step = event.target.dataset.step;
-  const { pack, length, seconds } = Object.fromEntries(new FormData($('#settings')));
-  send(step, step === 'start' ? { pack, length: Number(length), seconds: Number(seconds) }
+  const { mode, pack, length, seconds } = Object.fromEntries(new FormData($('#settings')));
+  send(step, step === 'start' ? { mode, pack, length: Number(length), seconds: Number(seconds) }
     : step === 'reveal' || step === 'next' ? { turn: state.turn } : {}, event.target);
 });
 $('#refused').addEventListener('click', event => {
@@ -310,10 +378,18 @@ $('#banner-form').addEventListener('submit', event => {
   event.preventDefault();
   send('banner', { text: $('#banner').value.trim() }, event.target);
 });
+$('#stream-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const { show } = state.tv.stream;
+  send('stream', { url: $('#stream-link').value.trim(), show: show === 'off' ? 'corner' : show }, event.target);
+});
+$('#show').addEventListener('change', event => send('stream', { show: event.target.value }, event.target));
+$('#stream-sound').addEventListener('change', event => send('stream', { sound: event.target.checked }, event.target));
 $('#clear').addEventListener('click', event => send('banner', { text: '' }, event.target));
 $('#auto').addEventListener('change', event => send('auto', { on: event.target.checked }, event.target));
 $('#outside').addEventListener('change', event => send('outside', { on: event.target.checked }, event.target));
 $('#settings').addEventListener('submit', event => event.preventDefault());
+$('#modes').addEventListener('change', () => { showSettings(); render(); });
 $('#bot').addEventListener('click', event => send('addBot', {}, event.target));
 $('#end').addEventListener('click', event => {
   if (confirmed(event.target, 'Tap again to end')) send('end', {}, event.target);
@@ -335,6 +411,24 @@ $('#key').addEventListener('submit', event => {
   text($('#key-error'), '');
   connect();
 });
+
+const chosenMode = () => $('#modes :checked').value;
+
+function showSettings() {
+  for (const select of document.querySelectorAll('#settings select')) {
+    select.parentElement.hidden = !games[chosenMode()].uses.includes(select.name);
+  }
+}
+
+for (const [mode, name] of Object.entries(modes)) {
+  const row = document.createElement('label');
+  row.innerHTML = '<input type="radio" name="mode"><span><b></b> <small></small></span>';
+  Object.assign(row.querySelector('input'), { value: mode, defaultChecked: mode === 'classic' });
+  row.querySelector('b').textContent = name;
+  row.querySelector('small').textContent = games[mode].about;
+  $('#modes').append(row);
+}
+showSettings();
 
 function options(name, values, chosen) {
   $(`#settings [name=${name}]`).append(...values.map(value => new Option(value, value, value === chosen, value === chosen)));

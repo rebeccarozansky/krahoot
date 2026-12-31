@@ -293,7 +293,7 @@ export function closest({ answers, strict }, guess) {
   if (typo && near.size === 1) return [...near][0];
 }
 
-function shuffle(items) {
+export function shuffle(items) {
   for (let i = items.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [items[i], items[j]] = [items[j], items[i]];
@@ -301,7 +301,7 @@ function shuffle(items) {
   return items;
 }
 
-function draw(pool, count, used) {
+export function draw(pool, count, used) {
   if (!pool.length) throw new Error('No questions');
   const fresh = pool.filter(q => !used.has(q));
   if (fresh.length < count) {

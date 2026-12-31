@@ -164,7 +164,25 @@ dd { font-size: 20px; font-weight: 850; overflow-wrap: anywhere; }
 [role=switch]:checked::after { left: auto; right: 3px; background: var(--page); }
 #settings { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 8px; }
 #settings label { display: grid; gap: 4px; }
-#settings label:first-child { grid-column: 1 / -1; }
+#modes, #settings label:has([name=pack]) { grid-column: 1 / -1; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
+legend { position: absolute; clip-path: inset(50%); }
+#modes label { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+#modes b { display: block; font-size: 20px; font-weight: 850; line-height: 1.15; }
+#modes small { color: var(--muted); font-size: 15px; }
+[type=radio] { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--strong); }
+#show { display: flex; gap: 8px; }
+#show label { flex: auto; display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; }
+#show label:has(:disabled) { opacity: .45; cursor: not-allowed; }
+#stream-now { overflow-wrap: anywhere; }
+#stream-now:not(.error), #why, #points-note { color: var(--muted); }
+#why { text-align: center; }
+#why:empty { display: none; }
+#teams { margin-top: 4px; }
+#teams li { display: grid; grid-template-columns: 1fr auto 4em; gap: 12px; padding: 6px 0; }
+#teams li + li { border-top: 1px solid var(--line); }
+#teams span { color: var(--muted); }
+#teams strong { text-align: right; font-variant-numeric: tabular-nums; }
 
 #list li {
   display: grid;
@@ -175,6 +193,8 @@ dd { font-size: 20px; font-weight: 850; overflow-wrap: anywhere; }
 }
 #list li + li { border-top: 1px solid var(--line); }
 #list button { padding: 0; font-size: 15px; }
+#list.pointless li { grid-template-columns: minmax(0, 1fr) 72px; }
+#list.pointless [data-by] { display: none; }
 #list .error { grid-column: 1 / -1; }
 .name { display: block; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
 .note { margin-left: 8px; font-size: 15px; }

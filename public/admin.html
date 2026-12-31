@@ -38,6 +38,7 @@
             <p>Closest guess wins, so there is nothing to accept.</p>
           </div>
           <p id="status"></p>
+          <ol id="teams"></ol>
           <p id="guest" hidden>A guest is hosting this game. It becomes yours when you start it, move it on or put it on the TV.</p>
           <dl id="join">
             <div id="pin"><dt>Game PIN</dt><dd></dd></div>
@@ -49,7 +50,22 @@
               <input id="outside" type="checkbox" role="switch">
             </label>
           </div>
-          <div id="main-action" data-errors><button id="main" class="strong"></button></div>
+          <div id="main-action" data-errors><p id="why"></p><button id="main" class="strong"></button></div>
+        </section>
+
+        <section id="game" data-errors>
+          <h2>Game</h2>
+          <label class="line">
+            <span>Go to the next question 10 seconds after the results</span>
+            <input id="auto" type="checkbox" role="switch">
+          </label>
+          <form id="settings">
+            <fieldset id="modes"><legend>Which game</legend></fieldset>
+            <label>Questions about <select name="pack"></select></label>
+            <label>Questions <select name="length"></select></label>
+            <label>Seconds each <select name="seconds"></select></label>
+          </form>
+          <button id="end" class="danger">End game</button>
         </section>
 
         <section data-errors>
@@ -70,6 +86,25 @@
         </section>
 
         <section data-errors>
+          <h2><label for="stream-link">Livestream</label></h2>
+          <form id="stream-form" class="pair">
+            <input id="stream-link" type="text" inputmode="url" maxlength="500" placeholder="YouTube link" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+            <button>Play</button>
+          </form>
+          <fieldset id="show">
+            <legend>Where the stream is on the TV</legend>
+            <label><input type="radio" name="show" value="off">Off</label>
+            <label><input type="radio" name="show" value="corner">Corner</label>
+            <label><input type="radio" name="show" value="full">Full screen</label>
+          </fieldset>
+          <label class="line">
+            <span>Stream sound. The game goes quiet.</span>
+            <input id="stream-sound" type="checkbox" role="switch">
+          </label>
+          <p id="stream-now" role="status"></p>
+        </section>
+
+        <section data-errors>
           <h2><label for="banner">Message on the TV</label></h2>
           <form id="banner-form" class="pair">
             <input id="banner" name="text" type="text" maxlength="80" required autocomplete="off" enterkeyhint="send">
@@ -78,20 +113,6 @@
           </form>
           <p id="banner-now"></p>
         </section>
-
-        <section id="game" data-errors>
-          <h2>Game</h2>
-          <label class="line">
-            <span>Go to the next question 10 seconds after the results</span>
-            <input id="auto" type="checkbox" role="switch">
-          </label>
-          <form id="settings">
-            <label>Questions about <select name="pack"></select></label>
-            <label>Questions <select name="length"></select></label>
-            <label>Seconds each <select name="seconds"></select></label>
-          </form>
-          <button id="end" class="danger">End game</button>
-        </section>
       </div>
 
       <section id="players" data-errors>
@@ -99,6 +120,7 @@
           <h2>Players <span id="count"></span></h2>
           <button id="bot">Add bot</button>
         </div>
+        <p id="points-note">+100 and −100 go to the player's team.</p>
         <ol id="list"></ol>
         <p id="empty">Nobody has joined yet.</p>
       </section>
