@@ -5,7 +5,6 @@ import { promisify } from 'node:util';
 import { WebSocket } from 'ws';
 import { Game } from '../game.js';
 import { startGame } from '../modes.js';
-import { statements } from '../statements.js';
 import { survey } from '../survey.js';
 import { own } from '../own.js';
 import { trivia } from '../trivia.js';
@@ -28,10 +27,6 @@ const pet = { id: 'pet', kind: 'yesno', prompt: 'A pet?', bot: 0.5, stats: [{ of
 const quiz = [1, 2, 3, 4, 5].flatMap(level => [1, 2, 3].map(n => ({
   topic: `T${n}`, level, prompt: `Q${level}${n}`, options: [`right${level}${n}`, 'b', 'c', 'd'], correct: 0, source: 'https://secret.example',
 })));
-const facts = [1, 2, 3].flatMap(level => Array.from({ length: 8 }, (_, n) => ({
-  topic: `T${n % 4}`, level, text: `S${level}${n}`, true: n % 2 === 0, fact: `fact${level}${n}`, source: 'https://secret.example',
-})));
-
 function begin(mode, people, { length = 5, used } = {}) {
   const lobby = new Game(used);
   for (let i = 0; i < people; i++) lobby.add(`P${i}`, 'crunchy-sit');
@@ -48,7 +43,6 @@ test('the menu is checked, and a game that cannot start leaves the lobby as it w
   for (const mode of ['x', 'toString', '__proto__', null, 5, ['room']]) assert.throws(start(mode), /Choose a game/);
   assert.throws(start('room'), /at least 3/);
   assert.throws(start('teams'), /at least 2/);
-  assert.throws(start('last'), /at least 2/);
   lobby.add('B', 'crunchy-sit');
   assert.throws(start('teams', 4), /length/);
   assert.throws(start('teams', 3, '15'), /length/);
@@ -258,70 +252,8 @@ test('teams: the podium has the teams in order and whoever was right the most', 
   assert.deepEqual([star.name, star.score, leaders.length], ['P1', 3, 2]);
 });
 
-test('last: wrong or no answer is out, for good, and the last one wins', t => {
-  useOnly(t, statements, ...facts);
-  const { game, players: [a, b, c, d], views } = begin('last', 4);
-  const right = () => game.question.correct;
-  // The first one leaves time to look up.
-  assert.equal(game.view().seconds, 20);
-  assert.doesNotMatch(json(views()), /fact|correct|secret|"right"/);
-  game.take(a, { choice: right() }, 10);
-  assert.throws(() => game.take(a, { choice: 1 - right() }, 20), /one answer/);
-  assert.throws(() => game.take(b, { choice: 2 }, 20), /Choose/);
-  game.take(b, { choice: right() }, 10);
-  game.take(c, { choice: 1 - right() }, 10);
-  game.reveal();
-  const view = game.view(c);
-  assert.deepEqual(view.out.map(p => p.name), ['P2', 'P3']);
-  assert.deepEqual([view.alive, view.started, view.me.alive, view.me.out, view.spared, view.over], [2, 4, false, true, false, false]);
-  assert.match(view.fact, /^fact/);
-  game.next(0);
-  assert.deepEqual([game.view().seconds, game.endsAt], [12, 12000]);
-  const late = game.add('Late', 'crunchy-sit');
-  assert.equal(game.view(late).me.alive, false);
-  // Someone who comes back can see why they are out.
-  assert.deepEqual([a, c, d, late].map(p => game.view(p).me.wentOut), [null, { number: 1, missed: false }, { number: 1, missed: true }, null]);
-  // Those who are out can be right, and stay out. Everyone who is still in is wrong, so nobody goes.
-  game.take(c, { choice: right() }, 10);
-  game.take(a, { choice: 1 - right() }, 10);
-  game.reveal();
-  assert.deepEqual([game.view().spared, game.view().alive, game.view().out.length, c.alive, c.right], [true, 2, 0, false, 1]);
-  assert.throws(() => game.addPoints(a, 100), /no points/);
-  game.next(0);
-  game.take(b, { choice: right() }, 10);
-  game.reveal();
-  assert.equal(game.view().over, true);
-  game.next(0);
-  assert.deepEqual([game.phase, game.view().winners.map(p => p.name)], ['podium', ['P1']]);
-  assert.deepEqual(game.view().leaders.map(p => [p.name, p.survived, p.right]), [['P1', 3, 2], ['P0', 2, 1], ['P2', 0, 1], ['P3', 0, 0], ['Late', 0, 0]]);
-  assert.equal(d.alive, false);
-});
-
-test('last: ends after 20 statements, and when those who are still in are gone', t => {
-  useOnly(t, statements, ...facts);
-  const { game } = begin('last', 3);
-  let rounds = 0;
-  while (game.phase !== 'podium') {
-    rounds++;
-    game.reveal();
-    game.next(0);
-  }
-  assert.deepEqual([rounds, game.view().winners.length], [20, 3]);
-  const levels = facts.length && game.deck.map(q => Number(q.prompt[1]));
-  assert.deepEqual(levels, levels.toSorted());
-  assert.equal(new Set(game.deck.map(q => q.prompt)).size, 20);
-
-  const other = begin('last', 3);
-  other.game.take(other.players[0], { choice: other.game.question.correct }, 1);
-  other.game.reveal();
-  other.game.remove(other.players[0]);
-  other.game.next(0);
-  assert.equal(other.game.phase, 'podium');
-  assert.deepEqual(other.game.view().winners.map(p => p.name), ['P1', 'P2']);
-});
-
 test('nothing comes back in one evening until there is nothing new', () => {
-  for (const [mode, times] of [['teams', 6], ['last', 2]]) {
+  for (const [mode, times] of [['teams', 2]]) {
     const used = new Set();
     const prompts = [];
     for (let i = 0; i < times; i++) prompts.push(...begin(mode, 4, { length: 10, used }).game.deck.map(q => q.prompt));
@@ -385,27 +317,31 @@ async function room(t, connect, names) {
 }
 const pause = () => new Promise(resolve => setImmediate(resolve));
 const isQuestion = s => s.phase === 'question';
+// Where the right answer is for this team trivia question.
+const right = s => { const q = trivia.find(item => item.prompt === s.prompt); return s.options.indexOf(q.options[q.correct]); };
 
-test('leaving keeps the seat with score, team and in or out, and the others do not wait', { timeout: 5000 }, async t => {
+test('leaving keeps the seat with score and team, and the others do not wait', { timeout: 5000 }, async t => {
   const { host, pin, phones: [a, b, c], back } = await room(t, await serve(t), ['A', 'B', 'C']);
-  host.send('start', { mode: 'last', length: 3, seconds: 15 });
-  const { turn, prompt } = await a.read('state', isQuestion);
-  const correct = statements.find(s => s.text === prompt).true ? 0 : 1;
-  a.send('answer', { turn, choice: correct });
-  b.send('answer', { turn, choice: 1 - correct });
+  host.send('start', { mode: 'teams', length: 3, seconds: 15 });
+  const first = await a.read('state', isQuestion);
+  const { turn } = first;
+  a.send('answer', { turn, choice: right(first) });
+  b.send('answer', { turn, choice: (right(first) + 1) % 4 });
   await host.read('state', s => s.locked === 2);
   c.send('leave');
   assert.equal((await c.read('left')).rejoin, true);
-  assert.deepEqual((await host.read('state', s => s.phase === 'results')).out.map(p => p.name), ['B', 'C']);
+  await host.read('state', s => s.size === 2);
+  t.mock.timers.tick(5000);
+  await host.read('state', s => s.phase === 'results');
   for (const phone of [a, b]) { phone.send('leave'); await phone.read('left'); }
   a.send('peek', { pin, token: a.token });
   assert.deepEqual(await a.read('seat'), { type: 'seat', pin, name: 'A', avatar: 'crunchy-nose', score: 1 });
   for (const data of [{ pin, token: 'x' }, { pin: '1', token: a.token }, {}]) { a.send('peek', data); await a.read('noSeat'); }
   a.send('resume', { pin, token: a.token });
   const mine = await a.read('state');
-  assert.deepEqual([mine.me.alive, mine.me.survived, mine.phase], [true, 1, 'results']);
+  assert.deepEqual([mine.me.team, mine.me.score, mine.phase], [first.me.team, 1, 'results']);
   const b2 = await back('resume', { token: b.token });
-  assert.equal((await b2.read('state')).me.alive, false);
+  assert.equal((await b2.read('state')).me.score, 0);
   // Being removed is for good.
   t.after(() => { delete process.env.ADMIN_KEY; });
   process.env.ADMIN_KEY = 'secret';
@@ -419,30 +355,34 @@ test('leaving keeps the seat with score, team and in or out, and the others do n
 
 test('a phone that drops for a moment is waited for, also when the others answer after that', { timeout: 5000 }, async t => {
   const { host, phones: [a, b, c], back } = await room(t, await serve(t), ['A', 'B', 'C']);
-  const correct = s => statements.find(q => q.text === s.prompt).true ? 0 : 1;
-  host.send('start', { mode: 'last' });
+  host.send('start', { mode: 'teams', length: 3, seconds: 40 });
   const first = await a.read('state', isQuestion);
   c.socket.terminate();
   await host.read('state', s => s.phase === 'question' && s.size === 2);
-  for (const phone of [a, b]) phone.send('answer', { turn: first.turn, choice: correct(first) });
+  for (const phone of [a, b]) phone.send('answer', { turn: first.turn, choice: right(first) });
   await host.read('state', s => s.locked === 2);
   t.mock.timers.tick(4000);
   const c2 = await back('resume', { token: c.token });
   const { phase, me } = await c2.read('state');
-  assert.deepEqual([phase, me.alive], ['question', true]);
-  c2.send('answer', { turn: first.turn, choice: correct(first) });
-  await host.read('state', s => s.phase === 'results' && s.alive === 3);
+  assert.deepEqual([phase, me.choice], ['question', null]);
+  c2.send('answer', { turn: first.turn, choice: right(first) });
+  await host.read('state', s => s.locked === 3);
+  t.mock.timers.tick(5000);
+  await host.read('state', s => s.phase === 'results' && s.size === 3);
 
-  // It drops during the results. The next statement waits for it too, but not for longer than that.
+  // It drops during the results. The next question waits for it too, but not for longer than that.
   c2.socket.terminate();
   while (host.socket.readyState === WebSocket.OPEN && (await host.read('state')).size !== 3);
   await pause();
   host.send('next', { turn: first.turn });
   const second = await a.read('state', s => isQuestion(s) && s.turn > first.turn && s.size === 2);
-  for (const phone of [a, b]) phone.send('answer', { turn: second.turn, choice: correct(second) });
+  for (const phone of [a, b]) phone.send('answer', { turn: second.turn, choice: right(second) });
   await host.read('state', s => s.turn === second.turn && s.locked === 2);
   t.mock.timers.tick(5000);
-  assert.equal((await host.read('state', s => s.phase === 'results' && s.turn === second.turn)).alive, 2);
+  await pause();
+  // And then the last few seconds to change a vote.
+  t.mock.timers.tick(5000);
+  await host.read('state', s => s.phase === 'results' && s.turn === second.turn);
 });
 
 test('leaving the lobby takes them off the list, and their token puts them back', { timeout: 5000 }, async t => {
@@ -532,7 +472,7 @@ test('when everybody drops at once, the game waits for them', { timeout: 5000 },
   // Only two had answered.
   assert.match((await a.read('state', s => s.phase === 'lobby')).notice, /Not enough/);
 
-  host.send('start', { mode: 'last', length: 3, seconds: 15 });
+  host.send('start', { mode: 'teams', length: 3, seconds: 15 });
   const { turn } = await a.read('state', isQuestion);
   const b = await back('resume', { token: phones[1].token });
   await b.read('state');
@@ -549,39 +489,7 @@ test('when everybody drops at once, the game waits for them', { timeout: 5000 },
   a2.socket.terminate();
   await host.read('state', s => s.turn === turn + 1 && s.size === 1);
   t.mock.timers.tick(120000);
-  assert.equal((await host.read('state', s => s.phase === 'lobby')).mode, 'last');
-});
-
-// Four phones past the questions of Find your match, each with its match.
-async function matched(t) {
-  const game = await room(t, await serve(t), ['A', 'B', 'C', 'D']);
-  game.host.send('start', { mode: 'match' });
-  for (const phone of game.phones) phone.send('survey', { turn: (await phone.read('state', s => s.phase === 'survey')).turn, answers: {} });
-  for (const phone of game.phones) phone.me = (await phone.read('state', isQuestion)).me;
-  return game;
-}
-
-test('match: whoever comes in has a match in the first thing they hear', { timeout: 5000 }, async t => {
-  const { back } = await matched(t);
-  const late = await back('join', { name: 'Late', avatar: 'crunchy-nose' });
-  const { me } = await late.read('state');
-  assert.equal(me.mates?.length > 0, true);
-  assert.match(me.code, /^\d\d$/);
-});
-
-test('match: when everybody drops at once, the first one back does not end the game', { timeout: 5000 }, async t => {
-  const { host, phones, back } = await matched(t);
-  host.send('reveal', { turn: (await host.read('state', isQuestion)).turn });
-  const { turn } = await host.read('state', s => s.phase === 'results');
-  for (const { socket } of phones) socket.terminate();
-  for (let i = 0; i < 20; i++) await pause();
-  t.mock.timers.tick(10000);
-  const a = await back('resume', { token: phones[0].token });
-  assert.equal((await a.read('state')).phase, 'results');
-  // Somebody they haven't met.
-  const c = phones.slice(1).find(p => p.me.id !== phones[0].me.mates[0].id);
-  await back('resume', { token: c.token });
-  assert.equal((await a.read('state', s => s.turn > turn || s.phase === 'podium')).phase, 'question');
+  assert.equal((await host.read('state', s => s.phase === 'lobby')).mode, 'teams');
 });
 
 test('teams: the last vote shortens the round, and the old timer does not end the next one', { timeout: 5000 }, async t => {
@@ -702,8 +610,8 @@ test('host and admin: reveal and next in the survey, and the admin never sees an
   assert.ok(teams.players.every(p => p.team) && teams.worth === 200 && !('correct' in teams));
 });
 
-test('points given in the lobby do not count as right answers or survived statements', () => {
-  for (const mode of ['teams', 'last']) {
+test('points given in the lobby do not count as right answers', () => {
+  for (const mode of ['teams']) {
     const lobby = new Game();
     const [a, b] = ['A', 'B'].map(name => lobby.add(name, 'crunchy-sit'));
     lobby.addPoints(a, 100);

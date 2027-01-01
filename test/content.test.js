@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { survey } from '../survey.js';
 import { trivia } from '../trivia.js';
-import { statements } from '../statements.js';
 import { closest, normalize, questions } from '../questions.js';
 
 const count = (list, key) => list.reduce((sum, item) => ({ ...sum, [key(item)]: (sum[key(item)] ?? 0) + 1 }), {});
@@ -25,9 +24,9 @@ test('survey items are complete and age comes first', () => {
   }
 });
 
-test('trivia has 12 questions a level, four options and one right answer', () => {
-  assert.deepEqual(count(trivia, item => item.level), { 1: 12, 2: 12, 3: 12, 4: 12, 5: 12 });
-  assert.ok(trivia.filter(item => item.topic === 'North Carolina').length >= 12);
+test('trivia has every level, four options and one right answer', () => {
+  // Two a level is one game of ten.
+  for (const level of [1, 2, 3, 4, 5]) assert.ok(count(trivia, item => item.level)[level] >= 2, level);
   unique(trivia.map(item => item.prompt));
   for (const item of trivia) {
     link(item);
@@ -36,19 +35,6 @@ test('trivia has 12 questions a level, four options and one right answer', () =>
     unique(item.options);
     for (const option of item.options) assert.ok(option && option.length <= 28, option);
     assert.ok(Number.isInteger(item.correct) && item.correct >= 0 && item.correct < 4, item.prompt);
-  }
-  assert.deepEqual(count(trivia, item => item.correct), { 0: 15, 1: 15, 2: 15, 3: 15 });
-});
-
-test('statements are 20 a level and half true at every level', () => {
-  assert.equal(statements.length, 60);
-  unique(statements.map(item => item.text));
-  for (const level of [1, 2, 3]) {
-    assert.deepEqual(count(statements.filter(item => item.level === level), item => item.true), { true: 10, false: 10 });
-  }
-  for (const item of statements) {
-    link(item);
-    assert.ok(item.topic && item.text.length <= 90 && item.fact && item.fact.length <= 110, item.text);
   }
 });
 

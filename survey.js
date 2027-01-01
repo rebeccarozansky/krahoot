@@ -41,27 +41,11 @@ export const survey = [
     stats: [{ of: 'yes', prompt: 'How many people in this room were born in North Carolina?', unit: people }],
   },
   {
-    id: 'knew', kind: 'number', unit: people, min: 0, max: 100, bot: [0, 15],
-    prompt: 'How many people here did you know before tonight?',
-    stats: [
-      { of: 'average', prompt: 'How many people here did the average guest know before tonight?', unit: people },
-      { of: 'highest', prompt: 'How many people here did the best-connected guest know before tonight?', unit: people },
-    ],
-  },
-  {
     id: 'sleep', kind: 'number', unit: 'hours', min: 0, max: 24, bot: [4, 10],
     prompt: 'How many hours did you sleep last night?',
     stats: [
       { of: 'average', prompt: 'How many hours did the average person here sleep last night?', unit: 'hours' },
       { of: 'lowest', prompt: 'How many hours did this room\'s shortest sleeper get last night?', unit: 'hours' },
-    ],
-  },
-  {
-    id: 'siblings', kind: 'number', unit: 'siblings', min: 0, max: 25, bot: [0, 5],
-    prompt: 'How many siblings do you have, counting half and step?',
-    stats: [
-      { of: 'highest', prompt: 'How many siblings does the person here with the most have?', unit: 'siblings' },
-      { of: 'total', prompt: 'How many siblings do people in this room have, added together?', unit: 'siblings' },
     ],
   },
   {
@@ -75,31 +59,11 @@ export const survey = [
     stats: [{ of: 'yes', prompt: 'How many people in this room have broken a bone?', unit: people }],
   },
   {
-    id: 'language', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.25,
-    prompt: 'Can you hold a conversation in more than one language?',
-    stats: [{ of: 'yes', prompt: 'How many people in this room can hold a conversation in more than one language?', unit: people }],
-  },
-  {
-    id: 'famous', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.5,
-    prompt: 'Have you ever met someone famous?',
-    stats: [{ of: 'yes', prompt: 'How many people in this room have met someone famous?', unit: people }],
-  },
-  {
     id: 'pets', kind: 'number', unit: 'pets', min: 0, max: 100, bot: [0, 4],
     prompt: 'How many pets live in your home?',
     stats: [
       { of: 'highest', prompt: 'How many pets does the fullest home in this room have?', unit: 'pets' },
       { of: 'average', prompt: 'How many pets does the average person here have at home?', unit: 'pets' },
     ],
-  },
-  {
-    id: 'bear', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.4,
-    prompt: 'Have you ever seen a bear in the wild?',
-    stats: [{ of: 'yes', prompt: 'How many people in this room have seen a bear in the wild?', unit: people }],
-  },
-  {
-    id: 'resolution', kind: 'yesno', unit: people, min: 0, max: 1, bot: 0.4,
-    prompt: 'Are you making a New Year\'s resolution for 2027?',
-    stats: [{ of: 'yes', prompt: 'How many people in this room are making a New Year\'s resolution for 2027?', unit: people }],
   },
 ];

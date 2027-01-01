@@ -1,6 +1,4 @@
 import { avatars, creatures, crunchy, durations, formatNumber, lengths, modes, nameLimit, packs, parseNumber, picture, placePoints, tiers } from './rules.js';
-import * as order from './order.js';
-import * as match from './match.js';
 
 const paths = {
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.4 9a2.7 2.7 0 1 1 4.2 2.25Q12 12 12 13.7M12 17h.01"/>',
@@ -180,9 +178,6 @@ const modeLines = {
   classic: 'Rarer answers score more',
   room: 'Guess the numbers for everyone here',
   teams: 'Each team votes on its answer',
-  last: "One wrong answer and you're out",
-  order: 'Oldest to newest, smallest to biggest',
-  match: 'Find someone you have a lot in common with',
 };
 
 const modeChoice = chosen => `<fieldset class="modes">
@@ -192,7 +187,7 @@ const modeChoice = chosen => `<fieldset class="modes">
       <span><b>${label}</b> ${modeLines[mode]}</span></label>`).join('')}
   </fieldset>`;
 
-const fewest = { classic: 1, room: 3, teams: 2, last: 2, order: 1, match: 4 };
+const fewest = { classic: 1, room: 3, teams: 2 };
 
 // Why the chosen game can't start yet, or nothing.
 export function missingPlayers(s, mode) {
@@ -299,7 +294,6 @@ export const surveyRange = ({ min, max }) => `Enter a number from ${formatNumber
 
 // Guess the room, before the questions. Whoever has no phone in hand, the TV or a host who only watches, sees how far they are.
 export function survey(s) {
-  if (s.mode === 'match') return match.survey(s);
   return s.draft ? surveyCard(s) : `<section class="round survey-wait">
     <div class="question-info"><b>Guess the room</b>${lateLine(s)}${timer(s)}</div>
     <h1>Secret survey</h1>
@@ -410,71 +404,8 @@ function teamResults(s) {
 export const proceed = (s, last, next = 'question') => `${s.host ? button('next', last ? 'Show podium' : `Next ${next}`, 'button primary proceed') : ''}
   ${s.auto ? `<p class="waiting">${last ? 'The podium' : `The next ${next}`} is coming</p>` : s.host ? '' : '<p class="waiting">Waiting for the host</p>'}`;
 
-const standing = alive => `<strong>${alive}</strong> <span>still in</span>`;
-
-// Also for someone who comes back and wasn't there when it happened.
-const whyOut = ({ wentOut }) => !wentOut ? 'You joined after the start'
-  : `${wentOut.missed ? 'No answer to' : 'Wrong on'} statement ${wentOut.number}`;
-
-function lastQuestion(s) {
-  const chosen = s.me?.choice;
-  return `<section class="round last-round ${s.me && !s.me.alive ? 'is-out' : ''}">
-    <div class="question-info">
-      <b>Statement ${s.number}</b>
-      <b><span id="answers">${s.locked} of ${s.size}</span> answered</b>
-      ${lateLine(s)}
-      ${timer(s)}
-    </div>
-    ${s.me ? `<p class="fate"><b>${s.me.alive ? "You're in" : "You're out"}</b> ${s.me.alive ? `${s.alive} of ${s.started} still in` : whyOut(s.me)}</p>` : ''}
-    <div class="question-card"><h1 style="${fit(s.prompt)}">${escapeText(s.prompt)}</h1></div>
-    <div class="last-foot">
-      ${s.me ? '' : `<p class="alive-count">${standing(s.alive)}</p>`}
-      <div class="true-false">${s.options.map((option, i) => s.me ? `<button type="button" class="button side-${i}" data-action="vote" data-choice="${i}"
-          aria-pressed="${chosen === i}" ${chosen == null || chosen === i ? '' : 'disabled'}>${chosen === i ? icon('check', 34) : ''}${option}</button>`
-        : `<b class="side-${i}">${option}</b>`).join('')}</div>
-    </div>
-    ${s.me ? `<p class="hint">${chosen == null ? `${s.me.alive ? '' : 'Keep playing for fun. '}One tap, and it is final.` : `Locked in: ${s.options[chosen]}.`}</p>` : ''}
-    ${s.host ? `<div class="question-footer">${endButton(s)}</div>` : ''}
-  </section>`;
-}
-
-function fateNote(s) {
-  const { me } = s;
-  const right = me.choice === s.correct;
-  const [title, line] = me.alive ? ["You're in", right ? `Right. ${plural(s.alive, 'player is', 'players are')} still in.` : "Everyone still in got it wrong, so nobody goes out."]
-    : me.out ? ["You're out", `${me.choice == null ? 'No answer in time' : 'Wrong this time'}. You can keep playing for fun.`]
-    : [right ? 'Right!' : me.choice == null ? 'No answer' : 'Wrong', `You're out. ${whyOut(me)}. Keep playing for fun.`];
-  return `<div class="result-note ${me.alive ? 'safe' : me.out ? 'just-out shut' : right ? '' : 'shut'}">
-    <p>${me.choice == null ? "You didn't answer" : `You said <b>${s.options[me.choice]}</b>`}</p>
-    <div class="verdict">${eyes()}<strong style="--chars:${title.length}">${title}</strong><p>${line}</p></div>
-  </div>`;
-}
-
-const chips = players => players.map(p => `<div class="player-chip">${avatar(p.avatar)}${name(p)}</div>`).join('');
-
-function lastResults(s) {
-  return `<section class="results last-results reveal">
-    ${s.me ? fateNote(s) : ''}
-    <div class="fact">
-      <h1 class="page-title">Statement ${s.number}</h1>
-      <p class="subheading" style="${fit(s.prompt)}">${escapeText(s.prompt)}</p>
-      <p class="answer-word side-${s.correct}"><b>${s.options[s.correct]}</b></p>
-      <p class="why">${escapeText(s.fact)}</p>
-    </div>
-    <p class="alive-count">${standing(s.alive)}</p>
-    <div class="out">
-      <h2>${s.out.length ? `${s.out.length} just went out` : s.spared ? 'Everyone still in missed it, so nobody goes out' : 'Nobody went out'}</h2>
-      ${s.out.length ? `<div class="roster ${s.out.length > 20 ? 'faces' : ''}">${chips(s.out)}</div>` : ''}
-    </div>
-    ${proceed(s, s.over, 'statement')}
-  </section>`;
-}
-
 export function question(s) {
-  if (s.mode === 'match') return match.question(s);
   if (s.mode === 'teams') return teamQuestion(s);
-  if (s.mode === 'last') return lastQuestion(s);
-  if (s.mode === 'order') return order.question(s);
   return `<section class="round q${s.number % 3}${s.unit ? ' numbers' : ''}">
     <div class="question-info">
       <b>Question ${s.number} of ${s.rounds}</b>
@@ -547,10 +478,7 @@ function resultNote(s) {
 }
 
 export function results(s) {
-  if (s.mode === 'match') return match.results(s);
   if (s.mode === 'teams') return teamResults(s);
-  if (s.mode === 'last') return lastResults(s);
-  if (s.mode === 'order') return order.results(s);
   const last = s.number === s.rounds;
   return `<section class="results${s.unit ? ' numbers' : ''}">
     ${s.me ? resultNote(s) : ''}
@@ -601,24 +529,8 @@ function teamPodium(s) {
     </section>`;
 }
 
-function lastPodium(s) {
-  const [winner] = s.winners;
-  const alone = s.winners.length === 1;
-  const others = s.leaders.filter(p => !s.winners.some(w => w.id === p.id));
-  return `<section class="podium last-podium ${alone ? 'alone' : ''}">
-      ${confetti()}
-      ${alone ? `<div class="survivor">${avatar(winner.avatar)}<h1 class="page-title"><span class="winner-name" style="${fit(winner.name)}">${escapeText(winner.name)}</span> is the last one standing</h1></div>`
-        : `<h1 class="page-title">${s.winners.length ? `${s.winners.length} still standing` : 'Nobody is left'}</h1>
-      <div class="roster" data-winners="${Math.min(s.winners.length, 9)}">${chips(s.winners)}</div>`}
-      ${others.length ? `<div class="lasted"><h2>Lasted longest</h2><ol>${others.slice(0, 4).map(p => `<li>${avatar(p.avatar)}${name(p)}<b>${plural(p.survived, 'statement', 'statements')}</b></li>`).join('')}</ol></div>` : ''}
-      ${s.me ? `<p class="placement">${s.winners.some(w => w.id === s.me.id) ? 'You made it to the end!' : `You lasted <strong>${plural(s.me.survived, 'statement', 'statements')}</strong>. ${whyOut(s.me)}.`}</p>` : ''}
-      ${finish(s)}
-    </section>`;
-}
-
 export function podium(s) {
   if (s.mode === 'teams') return teamPodium(s);
-  if (s.mode === 'last') return lastPodium(s);
   const [first, second, third, ...others] = s.leaders;
   return `<section class="podium">
       ${confetti()}
@@ -627,7 +539,6 @@ export function podium(s) {
       <div class="runners">${others.map((p, i) =>
         `<div><b>${i + 4}</b> ${avatar(p.avatar)}${name(p)}<strong>${score(p.score)} pts</strong></div>`).join('')}</div>
       ${s.me ? `<p class="placement">You finished <strong>#${s.me.place}</strong> with <strong>${score(s.me.score)}&nbsp;pts</strong></p>` : ''}
-      ${s.me?.met?.length ? match.met(s.me.met) : ''}
       ${finish(s)}
     </section>`;
 }
@@ -643,10 +554,7 @@ export function help() {
       <p>Some questions ask for a number instead. The closest guess gets 1,000 points, the next closest 900, and so on. The same guess gets the same points.</p>
       <p><b>${modes.room}.</b> Answer a short secret survey about yourself, then guess the numbers for everyone here, like the average age. The closest guess gets the most points.</p>
       <p><b>${modes.teams}.</b> You're put in a team. Everyone votes, and your team's top pick is its answer. Later questions are worth more.</p>
-      <p><b>${modes.last}.</b> True or false? A wrong answer or no answer and you're out, but you can keep playing for fun. Whoever is left at the end wins.</p>
-      <p><b>${modes.order}.</b> Tap four things in order, first to last. You get 250 points for each one in the right place, and up to 200 more for speed if all four are.</p>
-      <p><b>${modes.match}.</b> Tap a few quick answers, then look for someone you have a lot in common with. Type in the code on their phone and you both score. The faster, the more.</p>
-      <p><b>Double points.</b> The last question counts double in ${modes.classic}, ${modes.room} and ${modes.order}.</p>
+      <p><b>Double points.</b> The last question counts double in ${modes.classic} and ${modes.room}.</p>
     </div>
     ${button('close', 'Got it')}`;
 }

@@ -189,8 +189,6 @@ legend { position: absolute; clip-path: inset(50%); }
 }
 #list li + li { border-top: 1px solid var(--line); }
 #list button { padding: 0; font-size: 15px; }
-#list.pointless li { grid-template-columns: minmax(0, 1fr) 72px; }
-#list.pointless [data-by] { display: none; }
 #list .error { grid-column: 1 / -1; }
 .name { display: block; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
 .note { margin-left: 8px; font-size: 15px; }

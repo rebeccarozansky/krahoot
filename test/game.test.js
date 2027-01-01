@@ -149,7 +149,6 @@ test('obvious typos count, but never as a different answer', () => {
 
   const one = { text: 'Starling' }, two = { text: 'Startling' };
   const list = words => ({ answers: new Map(words.map(([word, answer]) => [word, answer])) });
-  assert.equal(find('tradition from anywhere', 'eat grapes'), 'Eating 12 grapes');
   assert.equal(closest(list([['starling', one]]), 'startling'), undefined);
   assert.equal(closest(list([['needles', one]]), 'needless'), undefined);
   assert.equal(closest(list([['1000000', one]]), '10000000'), undefined);

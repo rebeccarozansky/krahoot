@@ -1,10 +1,7 @@
 import { Game, check, identity } from './game.js';
-import { OrderGame } from './order-game.js';
 import { draw, shuffle } from './questions.js';
-import { MatchGame } from './match.js';
 import { own } from './own.js';
 import { durations, lengths } from './public/rules.js';
-import { statements } from './statements.js';
 import { survey } from './survey.js';
 import { trivia } from './trivia.js';
 
@@ -13,9 +10,6 @@ const surveyTime = 60;
 const fewest = 3;
 // With fewer, everybody can tell who the oldest and the youngest are, so their ages are not asked for.
 const crowd = 8;
-const statementTime = 12;
-// People are still looking up from the last game, and a missed answer is the end.
-const firstStatementTime = 20;
 // How long a team can still change its mind after the last vote.
 const lastCall = 5000;
 
@@ -26,7 +20,6 @@ const ladders = {
   5: { levels: [1, 2, 3, 4, 5], worth: [100, 200, 300, 500, 1000] },
   10: { levels: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5], worth: [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000] },
 };
-const statementLevels = [...Array(7).fill(1), ...Array(7).fill(2), ...Array(6).fill(3)];
 
 const online = players => players.filter(p => p.online);
 
@@ -42,7 +35,11 @@ function climb(pool, levels, used) {
     const fitting = left.filter(q => q.level === level);
     const recent = deck.slice(-4).map(q => q.topic);
     const varied = fitting.filter(q => !used.has(q) && !recent.includes(q.topic));
-    const from = [varied, fitting, left].find(list => list.length);
+    // Better a question from the next level than one they have already had.
+    const unused = left.filter(q => !used.has(q));
+    const step = Math.min(...unused.map(q => Math.abs(q.level - level)));
+    const near = unused.filter(q => Math.abs(q.level - level) === step);
+    const from = [varied, near, fitting, left].find(list => list.length);
     check(from, 'There are not enough questions for this game.');
     deck.push(...draw(from, 1, used));
   }
@@ -181,7 +178,7 @@ class ChoiceGame extends Game {
     return false;
   }
 
-  // The score counts right answers or statements here, so points given in the lobby don't belong in it.
+  // The score counts right answers here, so points given in the lobby don't belong in it.
   begin(...args) {
     for (const player of this.players) player.score = 0;
     super.begin(...args);
@@ -357,107 +354,7 @@ export class TeamGame extends ChoiceGame {
   }
 }
 
-// Last one standing: true or false, and a wrong answer or none is the end.
-export class LastGame extends ChoiceGame {
-  mode = 'last';
-
-  start(length, seconds, now) {
-    this.ready();
-    check(online(this.players).length >= 2, 'Last one standing needs at least 2 players.');
-    const deck = climb(statements, statementLevels, this.used).map(({ text, true: isTrue, fact }) =>
-      ({ prompt: text, options: ['True', 'False'], correct: isTrue ? 0 : 1, fact }));
-    for (const player of this.players) Object.assign(player, { alive: true, wentOut: null });
-    this.began = this.players.length;
-    this.begin(deck, firstStatementTime, now);
-  }
-
-  add(...args) {
-    const player = super.add(...args);
-    if (this.phase === 'lobby') return player;
-    player.alive = false;
-    // The first statement took longer, and latecomers stay at the bottom of the table.
-    player.time += (firstStatementTime - statementTime) * 1000;
-    this.rank();
-    return player;
-  }
-
-  get alive() {
-    return this.players.filter(p => p.alive);
-  }
-
-  // Nothing comes after this but the podium.
-  get over() {
-    return this.alive.length <= 1 || this.index === this.deck.length - 1;
-  }
-
-  next(now) {
-    if (!this.over) {
-      this.seconds = this.index < 0 ? firstStatementTime : statementTime;
-      return super.next(now);
-    }
-    this.phase = 'podium';
-    // If everyone who was still in was removed, those who lasted the longest win.
-    const winners = this.alive.length ? this.alive : this.players.filter(p => p.score === this.ranked[0].score);
-    this.winners = winners.map(identity);
-  }
-
-  choose(player, choice, elapsed) {
-    check(!player.pick, 'Only one answer per player.');
-    player.pick = { choice, elapsed };
-  }
-
-  botAnswer() {
-    return this.guess(0.75);
-  }
-
-  score() {
-    const wrong = this.alive.filter(p => !this.isRight(p));
-    // If nobody would be left, nobody goes out.
-    this.spared = wrong.length > 0 && wrong.length === this.alive.length;
-    this.out = this.spared ? [] : wrong;
-    // So that someone who was away for it can see why.
-    for (const player of this.out) Object.assign(player, { alive: false, wentOut: { number: this.index + 1, missed: !player.pick } });
-    for (const player of this.players) {
-      if (this.isRight(player)) player.right++;
-      // The score is how many statements they survived.
-      if (player.alive) player.score++;
-    }
-  }
-
-  compare(a, b) {
-    return b.score - a.score || b.right - a.right || a.time - b.time;
-  }
-
-  addPoints() {
-    check(false, 'There are no points in Last one standing.');
-  }
-
-  leader(player) {
-    return { ...super.leader(player), survived: player.score, right: player.right };
-  }
-
-  view(player) {
-    const view = super.view(player);
-    if (this.phase === 'lobby') return view;
-    Object.assign(view, { alive: this.alive.length, started: this.began });
-    if (player) Object.assign(view.me, { alive: player.alive, survived: player.score, wentOut: player.wentOut ?? null });
-    return view;
-  }
-
-  showResults(view, player) {
-    super.showResults(view, player);
-    // Whoever was removed in the meantime isn't shown.
-    const out = this.out.filter(p => this.players.includes(p)).map(identity);
-    Object.assign(view, { fact: this.question.fact, out, spared: this.spared, over: this.over });
-    if (player) view.me.out = this.out.includes(player);
-  }
-
-  showPodium(view) {
-    view.winners = this.winners;
-  }
-}
-
-const games = { classic: Game, room: RoomGame, teams: TeamGame, last: LastGame, order: OrderGame, match: MatchGame };
+const games = { classic: Game, room: RoomGame, teams: TeamGame };
 
 // Another game for the people in this one. If it can't start, the one they have stays as it is.
 export function startGame(game, { mode = 'classic', length, seconds, pack }, now) {

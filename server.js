@@ -18,7 +18,6 @@ const pictures = new Set(avatars.map(picture));
 
 // All that people outside the Wi-Fi can do. Anything not listed here is refused.
 const outsideFiles = new Set(['/', '/index.html', '/style.css', '/main.js', '/views.js', '/music.js', '/rules.js', '/receiver.js',
-  '/order.js', '/order.css', '/match.js', '/match.css',
   '/avatars.svg', '/icon.svg', '/logo.svg', '/archivo.woff2', ...pictures]);
 const outsideActions = new Set(['lookup', 'join', 'resume', 'peek', 'answer', 'survey', 'leave']);
 
@@ -168,16 +167,16 @@ class Tv {
     // What anyone can see, so never an answer to the survey.
     const {
       mode = 'classic', phase = null, turn = 0, number = 0, rounds = 0, prompt = null, unit, endsAt = null, locked = 0, size = 0,
-      teams, worth, alive, started, people, notice,
+      teams, worth, people, notice,
     } = room?.game.view() ?? {};
     const players = (room?.game.players ?? []).toSorted(room?.game.compare);
     return {
       type: 'admin', adminRun: room?.adminRun ?? null, pin: room?.pin ?? null, link: room?.link ?? null,
-      mode, teams, worth, alive, started, people, notice,
+      mode, teams, worth, people, notice,
       phase, turn, number, rounds, prompt, unit, endsAt, now: Date.now(), locked, size, solo: false, auto: room?.auto ?? null,
       players: players.map(player => {
-        const { id, name, avatar, bot, online, score, team, alive } = player;
-        return { id, name, avatar, bot, online, score, team, alive, locked: room.game.isDone(player) };
+        const { id, name, avatar, bot, online, score, team } = player;
+        return { id, name, avatar, bot, online, score, team, locked: room.game.isDone(player) };
       }),
       tv: { connected: this.screens.size > 0, casting: this.casting, volume: this.volume, banner: this.banner },
       refused: room?.game.refused ?? [],
@@ -374,7 +373,6 @@ class Room {
     this.checkDeserted();
     // Goes on where it stopped, and publishes that.
     if (this.held && !this.isDeserted) return this.held();
-    this.game.arrange(Date.now());
     for (const member of this.members.values()) this.tell(member);
     if (this.tv.room === this) this.tv.publish();
   }
@@ -384,8 +382,6 @@ class Room {
   publishSoon(member) {
     this.checkDeserted();
     if (this.held && !this.isDeserted) return this.publish();
-    // Before anyone hears anything, or someone who has just come in would have no match yet.
-    this.game.arrange(Date.now());
     if (member) this.tell(member);
     this.changed = true;
     this.soon ??= later(() => {
@@ -397,8 +393,7 @@ class Room {
   disconnect(member) {
     member.socket = null;
     member.goneAt = Date.now();
-    const wait = this.game.grace ?? blink;
-    if (member.player) Object.assign(member.player, { online: false, awaited: Date.now() + wait });
+    if (member.player) Object.assign(member.player, { online: false, awaited: Date.now() + blink });
     // Keep the seat across a refresh, or while a phone is asleep in a pocket.
     if (member === this.host) {
       member.cleanup = setTimeout(() => this.end('The host disconnected.'), 3600000);
@@ -411,7 +406,7 @@ class Room {
     // Not one of the round's timers: the next round can start in the meantime, and would wait for them too.
     setTimeout(() => {
       if (this.game.open && this.rooms.get(this.pin) === this) this.settle();
-    }, wait).unref();
+    }, blink).unref();
     this.publishSoon();
   }
 
@@ -466,7 +461,6 @@ class Room {
     member.socket.member = null;
     member.socket = null;
     Object.assign(member, { left: true, goneAt: Date.now() });
-    // Gone for good as far as arrange() is concerned, unlike a phone that lost its connection.
     Object.assign(member.player, { online: false, awaited: 0, awayAt: -Infinity });
     this.sweep();
     this.settle();
@@ -512,7 +506,6 @@ class Room {
   // `by` is whoever answered.
   settle(by) {
     const { game } = this;
-    game.arrange(Date.now());
     if (game.open && game.allLocked && !this.isDeserted) {
       const before = game.endsAt;
       const end = game.closeAt(Date.now());

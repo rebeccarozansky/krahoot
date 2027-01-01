@@ -7,9 +7,6 @@ const games = {
   classic: { about: 'Name something on the list. Rarer answers score more.', uses: ['pack', 'length', 'seconds'], needs: 1 },
   room: { about: "Everyone answers about themselves in secret, then guesses the room's numbers.", uses: ['length', 'seconds'], needs: 3 },
   teams: { about: 'Up to four teams. The answer most of a team votes for counts.', uses: ['own', 'length', 'seconds'], needs: 2 },
-  last: { about: "True or false. One wrong answer and you're out.", uses: [], needs: 2 },
-  order: { about: 'Four things to put in order, like oldest to newest.', uses: ['length', 'seconds'], needs: 1 },
-  match: { about: 'Six quick questions, then people look for someone they have a lot in common with. About 10 minutes.', uses: [], needs: 4 },
 };
 const rows = new Map();
 // Where each command was last used, so that a failure is shown there.
@@ -100,26 +97,24 @@ function send(command, data, from) {
 function nextStep() {
   switch (state.pin && state.phase) {
     case 'lobby': return ['start', 'Start game'];
-    case 'question': return ['reveal', state.mode === 'match' ? 'End round' : 'End question'];
-    case 'survey': return ['reveal', state.mode === 'match' ? 'Start matching' : 'Start guessing'];
-    case 'results': return ['next', state.number === state.rounds || (state.mode === 'last' && state.alive <= 1) ? 'Show podium' : state.mode === 'last' ? 'Next statement' : state.mode === 'match' ? 'Next round' : 'Next question'];
+    case 'question': return ['reveal', 'End question'];
+    case 'survey': return ['reveal', 'Start guessing'];
+    case 'results': return ['next', state.number === state.rounds ? 'Show podium' : 'Next question'];
     case 'podium': return ['again', 'Back to the lobby'];
     default: return ['create', 'Create game'];
   }
 }
 
 function statusText() {
-  const { phase, mode, locked, size, alive, started, worth } = state;
+  const { phase, mode, locked, size, worth } = state;
   const people = `${size} ${size === 1 ? 'player' : 'players'}`;
-  const standing = `${alive} of ${started} still in`;
   switch (phase) {
     case 'survey': return `${locked} of ${size} done`;
     case 'question': {
       const answered = `${locked} of ${size} answered`;
-      if (mode === 'match') return `${locked} of ${size} have found their match`;
-      return mode === 'last' ? `${standing}, ${answered}` : mode === 'teams' ? `${answered}, for ${worth} points` : answered;
+      return mode === 'teams' ? `${answered}, for ${worth} points` : answered;
     }
-    case 'results': return mode === 'last' ? standing : 'Showing the results';
+    case 'results': return 'Showing the results';
     case 'podium': return `Game over, ${people}`;
     default: return state.notice ?? `${people} in`;
   }
@@ -144,12 +139,11 @@ function render() {
   const asking = phase === 'question' || phase === 'results';
   const running = ['survey', 'question'].includes(phase);
   const { mode } = state;
-  // Last one standing ends when it ends.
-  text($('#phase'), asking ? mode === 'last' ? `Statement ${state.number}` : `${mode === 'match' ? 'Round' : 'Question'} ${state.number} of ${state.rounds}`
-    : { lobby: 'Lobby', survey: mode === 'match' ? 'Quick questions' : 'Secret survey', podium: 'Podium' }[phase] ?? 'No game running');
+  text($('#phase'), asking ? `Question ${state.number} of ${state.rounds}`
+    : { lobby: 'Lobby', survey: 'Secret survey', podium: 'Podium' }[phase] ?? 'No game running');
   $('#clock').hidden = !running;
   $('#prompt').hidden = !asking && phase !== 'survey';
-  text($('#prompt'), phase === 'survey' ? mode === 'match' ? 'Two people who match see what they both picked. Nobody sees the rest.' : 'Everyone is answering about themselves. Nobody sees the answers, not even you.' : state.prompt ?? '');
+  text($('#prompt'), phase === 'survey' ? 'Everyone is answering about themselves. Nobody sees the answers, not even you.' : state.prompt ?? '');
   renderRefused(asking);
   $('#status').hidden = !phase;
   $('#guest').hidden = state.adminRun !== false;
@@ -203,8 +197,6 @@ function render() {
   text($('#count'), String(state.size));
   $('#empty').hidden = players.length > 0;
   $('#points-note').hidden = !phase || phase === 'lobby' || mode !== 'teams';
-  // Not even back in the lobby: the server refuses them until another game starts.
-  $('#list').classList.toggle('pointless', mode === 'last');
   renderPlayers();
 }
 
@@ -278,10 +270,9 @@ function newRow({ id, name }) {
 }
 
 // Points, or what a player's score is in this game.
-function scoreText({ score, team, alive }) {
+function scoreText({ score, team }) {
   const inLobby = state.phase === 'lobby';
   if (state.mode === 'teams' && !inLobby) return `${state.teams.find(t => t.id === team)?.name ?? ''}, ${score} right`;
-  if (state.mode === 'last' && !inLobby) return alive ? 'Still in' : 'Out';
   return score.toLocaleString('en-US');
 }
 
@@ -309,7 +300,7 @@ function renderPlayers() {
     const row = rows.get(player.id) ?? (wait <= 0 && newRow(player));
     if (!row) return;
     text(row.querySelector('.score'), scoreText(player));
-    text(row.querySelector('.note'), !player.online ? 'Offline' : state.phase === 'survey' && player.locked ? 'Done' : state.phase === 'question' && player.locked ? state.mode === 'match' ? 'Found' : 'Answered' : player.bot ? 'Bot' : '');
+    text(row.querySelector('.note'), !player.online ? 'Offline' : state.phase === 'survey' && player.locked ? 'Done' : state.phase === 'question' && player.locked ? 'Answered' : player.bot ? 'Bot' : '');
     if (wait <= 0 && list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null);
   });
 }

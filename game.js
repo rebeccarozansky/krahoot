@@ -11,8 +11,8 @@ const bots = ['Bubbles', 'Inky', 'Coral', 'Shelly', 'Finn', 'Pearl', 'Sunny', 'R
 export const identity = ({ id, name, avatar, bot }) => ({ id, name, avatar, bot });
 // Only for the colors: how rare an answer looks when it is the closest, the second closest and so on.
 const placeTiers = [4, 3, 3, 2, 2, 2, 1, 1, 1];
-// `right`, `team` and `alive` are for the games in modes.js.
-const freshScore = () => ({ score: 0, time: 0, right: 0, pick: null, refused: null, team: undefined, alive: undefined });
+// `right` and `team` are for the games in modes.js.
+const freshScore = () => ({ score: 0, time: 0, right: 0, pick: null, refused: null, team: undefined });
 // Without what can't be seen, or a name could be blank, look like somebody else's, turn the text around or fill the screen (\ufdfd is one very wide letter).
 const unseen = /[\p{Cc}\u115f\u1160\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\u3164\ufdfa-\ufdfd\ufeff]/gu;
 export const tidyName = name => typeof name === 'string' ? name.replace(/\s+/g, ' ').replace(unseen, '').trim().replace(/\s+/g, ' ') : '';
@@ -127,9 +127,6 @@ export class Game {
   get double() {
     return this.index === this.deck.length - 1;
   }
-
-  // Called when somebody may have come or gone.
-  arrange() {}
 
   // What a phone sent. Throws if it doesn't fit.
   take(player, msg, now) {
