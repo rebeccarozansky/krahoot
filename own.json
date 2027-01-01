@@ -1,0 +1,14 @@
+{
+  "name": "Rozansky",
+  "questions": [
+    {"prompt": "Which Rozansky is the oldest?", "options": ["Rebecca (Becky)", "Samson (Sam)", "Rachel"], "correct": 0},
+    {"prompt": "Which Rozansky has the next birthday?", "options": ["Rebecca (Becky)", "Samson (Sam)", "Rachel"], "correct": 1},
+    {"prompt": "What sport did Rachel do in high school?", "options": ["Diving", "Tennis", "Volleyball", "Track"], "correct": 0},
+    {"prompt": "Who was the first Rozansky family pet?", "options": ["Bartholomew", "Crunchy", "Jerry", "Tom"], "correct": 0},
+    {"prompt": "What was Becky's top song of the year?", "options": ["DOIT4ME", "AMERICAN GIRL", "Cruel Summer", "Ribs"], "correct": 0},
+    {"prompt": "Which Rozansky is ranked highest on US Chess?", "options": ["Rebecca (Becky)", "Samson (Sam)", "Rachel"], "correct": 1},
+    {"prompt": "What year did Rachel get Crunchy?", "options": ["2021", "2022", "2023", "2024"], "correct": 2},
+    {"prompt": "Which Rozansky has broken the most bones?", "options": ["Rebecca (Becky)", "Samson (Sam)", "Rachel", "None of them"], "correct": 3},
+    {"prompt": "Which high school club did all the Rozanskys terrorize?", "options": ["Quiz Bowl", "SciOly", "Math Club", "Swim Club"], "correct": 0}
+  ]
+}

@@ -1,5 +1,3 @@
 node_modules/
 .DS_Store
 npm-debug.log*
-# Questions about people you know. deploy.sh still copies them to the Pi.
-own.json

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-// Team trivia questions of your own, about people you know. They are in own.json, which isn't in the repository:
+// Team trivia questions of your own, about people you know. They are in own.json:
 // { "name": "Smith", "questions": [{ "prompt": "Who is the oldest?", "options": ["Ann", "Bob"], "correct": 0 }] }
 // Two to four options each, and `correct` counts from 0.
 function load() {
