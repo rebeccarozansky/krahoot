@@ -475,7 +475,8 @@ function connect() {
     // They may have been missing only because the connection was.
     ui.missing.clear();
     reconnected = true;
-    if (tv) send('tv');
+    // From outside the Wi-Fi the screen needs the key of the admin page that opened it.
+    if (tv) send('tv', { key: location.hash.slice(1) });
     else if (saved) send(saved.left ? 'peek' : 'resume', { pin: saved.pin, token: saved.token });
     else if (['lookup', 'join'].includes(unheard?.type)) send(unheard.type, unheard);
     else if (pendingPin !== null) lookUpInvite();

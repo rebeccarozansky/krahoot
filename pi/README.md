@@ -48,6 +48,8 @@ ssh pi 'sudo tailscale funnel --https=443 off'
 The code on the TV then points to the public address, on the Wi-Fi too. **If Funnel is off, that code doesn't work for anybody**, so turn off joining from outside on the admin page as well. The code goes back to the Wi-Fi address, and people who are already playing stay and can still reconnect.
 
 People outside can only join a game, answer and leave. The admin page, hosting a game and the TV page only work on the Wi-Fi or over Tailscale.
+
+To let someone else run games from anywhere, give them a key of their own: add `SHARED_ADMIN_KEY=` and a long random key (`openssl rand -hex 16`) to `~/krahoot/tv.env` and restart with `systemctl --user restart krahoot`. Their link is `https://<public address>/admin#<key>`. It can do everything the admin page can, so to take it back, delete the line and restart.
 A phone that hosts a game has to stay on the Wi-Fi too. After too many wrong PINs, nobody new can join from outside for up to a minute.
 
 The address is `PUBLIC_URL` in `~/krahoot/tv.env` on the Pi. `pi/deploy.sh` fills it in once. Leave it empty (`PUBLIC_URL=`) to never use this.

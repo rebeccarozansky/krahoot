@@ -48,6 +48,7 @@ function connect() {
   if (!key) return askForKey('');
   let accepted = false;
   socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/live`);
+  $('#screen').href = `/?tv#${key}`;
   socket.onopen = () => socket.send(JSON.stringify({ type: 'admin', key }));
   socket.onclose = () => {
     status('Not connected. Reconnecting...');

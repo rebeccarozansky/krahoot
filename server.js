@@ -20,6 +20,9 @@ const pictures = new Set(avatars.map(picture));
 const outsideFiles = new Set(['/', '/index.html', '/style.css', '/main.js', '/views.js', '/music.js', '/rules.js', '/receiver.js',
   '/avatars.svg', '/icon.svg', '/logo.svg', '/archivo.woff2', ...pictures]);
 const outsideActions = new Set(['lookup', 'join', 'resume', 'peek', 'answer', 'survey', 'leave']);
+// And what comes with SHARED_ADMIN_KEY, the one key that also works from outside.
+const sharedFiles = new Set(['/admin', '/admin.js', '/admin.css']);
+const sharedActions = new Set(['admin', 'tv']);
 
 const noGame = 'No game found. Check the PIN and try again.';
 
@@ -102,10 +105,11 @@ function publicOrigin(address) {
   return null;
 }
 
-function isAdminKey(key) {
+function isAdminKey(key, outside) {
   const digest = text => createHash('sha256').update(text).digest();
-  const { ADMIN_KEY } = process.env;
-  return !!ADMIN_KEY && typeof key === 'string' && timingSafeEqual(digest(key), digest(ADMIN_KEY));
+  const { ADMIN_KEY, SHARED_ADMIN_KEY } = process.env;
+  return typeof key === 'string' && (outside ? [SHARED_ADMIN_KEY] : [ADMIN_KEY, SHARED_ADMIN_KEY])
+    .some(right => right && timingSafeEqual(digest(key), digest(right)));
 }
 
 function send(socket, message) {
@@ -735,7 +739,7 @@ export function createGameServer() {
 
   function mayFetch(path, address) {
     const pin = path.match(/^\/qr\/(\d{6})$/)?.[1];
-    if (!pin) return outsideFiles.has(path);
+    if (!pin) return outsideFiles.has(path) || !!process.env.SHARED_ADMIN_KEY && sharedFiles.has(path);
     try {
       return tv.outside && !!findFromOutside(pin, missedCodes, address);
     } catch {
@@ -761,7 +765,7 @@ export function createGameServer() {
         const open = [...live.clients].filter(socket => socket.readyState === WebSocket.OPEN);
         if (open.length < 200) return true;
         // Someone who isn't in a game makes room.
-        const idle = open.find(socket => !socket.member);
+        const idle = open.find(socket => !socket.member && !tv.admins.has(socket) && !tv.screens.has(socket));
         idle?.terminate();
         return !!idle;
       },
@@ -813,7 +817,7 @@ export function createGameServer() {
 
   function connected(socket, req, outside) {
     socket.on('pong', () => { socket.missed = false; });
-    const origin = req.headers.origin || `http://${req.headers.host}`;
+    const origin = outside ? tv.address() : req.headers.origin || `http://${req.headers.host}`;
     socket.on('message', async data => {
       // Messages can still come in after we have hung up.
       if (socket.readyState !== WebSocket.OPEN) return;
@@ -830,9 +834,13 @@ export function createGameServer() {
           throw new RuleError("That didn't go through. Try again.");
         }
         check(typeof msg?.type === 'string', 'Missing game action.');
-        if (outside) check(outsideActions.has(msg.type), 'That only works on the Wi-Fi.');
+        if (outside) {
+          check(outsideActions.has(msg.type) || sharedActions.has(msg.type) && (tv.admins.has(socket) || isAdminKey(msg.key, true)),
+            'That only works on the Wi-Fi.');
+        }
         if (msg.type === 'tv') {
-          tv.screens.set(socket, joinOrigin(`http://${req.headers.host}`));
+          // Without a game it says where to start one, which is an address on the Wi-Fi.
+          tv.screens.set(socket, outside ? null : joinOrigin(`http://${req.headers.host}`));
           tv.puttingBack?.abort();
           tv.publish();
           tv.room?.publish();
@@ -843,7 +851,7 @@ export function createGameServer() {
             check(tv.admins.has(socket), 'Open the admin link first.');
             return await runAdmin(rooms, tv, msg, origin);
           }
-          check(isAdminKey(msg.key), 'This admin link is wrong.');
+          check(isAdminKey(msg.key, outside), 'This admin link is wrong.');
           tv.admins.add(socket);
           return tv.tellAdmins();
         }

@@ -1099,6 +1099,39 @@ test('outside, people can play but not run anything', { timeout: 5000 }, async t
   player.send('leave');
 });
 
+test('outside, only the shared admin key runs games, and its screen works too', { timeout: 5000 }, async t => {
+  process.env.SHARED_ADMIN_KEY = 'shared';
+  t.after(() => { delete process.env.SHARED_ADMIN_KEY; });
+  const { connect, outsider, host, status } = await serveOutside(t);
+  for (const path of ['/admin', '/admin.js', '/admin.css']) assert.equal(await status(path), 200, path);
+  for (const path of ['/admin.html', '/own.json', '/server.js', '/qr/home']) assert.equal(await status(path), 404, path);
+  for (const data of [{ key: 'secret' }, { key: '' }, { key: 'x' }, {}, { key: ['shared'] }, { do: 'create' }]) {
+    for (const type of ['admin', 'tv']) {
+      const stranger = await outsider();
+      stranger.send(type, data);
+      assert.match((await stranger.read('error')).message, /Wi-Fi/, JSON.stringify(data));
+    }
+  }
+  host.send('leave');
+  const far = await outsider();
+  far.send('admin', { key: 'shared' });
+  await far.read('admin');
+  const screen = await outsider();
+  screen.send('tv', { key: 'shared' });
+  const near = await connect();
+  near.send('admin', { key: 'shared' });
+  await near.read('admin', s => s.tv.connected);
+  if ((await far.read('admin', s => s.tv.connected)).pin) { far.send('admin', { do: 'end' }); await far.read('admin', s => !s.pin); }
+  assert.equal((await screen.read('idle')).link, null);
+  far.send('admin', { do: 'create' });
+  const { pin, link } = await far.read('admin', s => s.pin);
+  assert.equal(link, `https://party.example/?pin=${pin}`);
+  assert.equal((await screen.read('state')).pin, pin);
+  // With joining from outside off, the link is the one on the Wi-Fi, also for a game that was made from outside.
+  far.send('admin', { do: 'outside', on: false });
+  assert.match((await far.read('admin', s => s.outside === false)).link, /^http:\/\/[\d.]+:\d+\/\?pin=\d{6}$/);
+});
+
 test('outside, guessing is cut off', { timeout: 10000 }, async t => {
   const { connect, outsider, status, host, pin } = await serveOutside(t);
   const solo = await connect();
