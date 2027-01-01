@@ -686,6 +686,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 /* Choosing one, in the host's lobby. What a game doesn't use isn't there. */
 .modes { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0; }
+.modes label:nth-of-type(odd):last-child { grid-column: 1 / -1; }
 .modes legend { margin-bottom: 8px; font-size: 24px; font-weight: 900; font-stretch: 62%; line-height: 1; text-transform: uppercase; }
 .modes label { position: relative; display: flex; cursor: pointer; }
 .modes input { position: absolute; opacity: 0; }

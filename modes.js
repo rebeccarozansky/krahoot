@@ -32,6 +32,8 @@ function climb(pool, levels, used) {
   const deck = [];
   for (const level of levels) {
     const left = pool.filter(q => !deck.includes(q));
+    // All played: start over with every level, not just this one.
+    if (left.every(q => used.has(q))) for (const q of left) used.delete(q);
     const fitting = left.filter(q => q.level === level);
     const recent = deck.slice(-4).map(q => q.topic);
     const varied = fitting.filter(q => !used.has(q) && !recent.includes(q.topic));

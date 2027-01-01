@@ -259,6 +259,13 @@ test('nothing comes back in one evening until there is nothing new', () => {
     for (let i = 0; i < times; i++) prompts.push(...begin(mode, 4, { length: 10, used }).game.deck.map(q => q.prompt));
     assert.equal(new Set(prompts).size, prompts.length, mode);
   }
+  // Many games later the last question is still a harder one than the first.
+  const played = new Set();
+  const level = q => trivia.find(item => item.prompt === q.prompt).level;
+  for (let i = 0; i < 30; i++) {
+    const { deck } = begin('teams', 4, { length: 10, used: played }).game;
+    assert.ok(level(deck[0]) < level(deck[9]), `game ${i + 1}`);
+  }
   const used = new Set();
   const [one, two] = [1, 2].map(() => begin('room', 4, { length: 5, used }).game.asked.map(item => item.id));
   assert.deepEqual([one[0], two[0]], ['age', 'age']);
