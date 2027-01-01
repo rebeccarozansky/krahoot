@@ -141,6 +141,11 @@ class Tv {
     this.outside = publicUrl ? true : null;
   }
 
+  // Somebody's screen outside the Wi-Fi doesn't count as the TV here.
+  get atHome() {
+    return [...this.screens.values()].some(Boolean);
+  }
+
   // Keeps the room it has until that ends, so a guest who presses "Host a game" can't take the screen by accident.
   show(room) {
     this.room = room;
@@ -220,7 +225,7 @@ class Tv {
     // Also when the page is slow and connects later.
     // Putting it back by itself doesn't count: the admin may have taken it off in the meantime.
     if (!options.length) this.isCast = true;
-    check(this.screens.size, "The TV hasn't opened the game yet. Give it a minute, then try again.");
+    check(this.atHome, "The TV hasn't opened the game yet. Give it a minute, then try again.");
   }
 
   async uncast() {
@@ -244,7 +249,7 @@ class Tv {
     this.retry = setTimeout(async () => {
       // Trying again is only for as long as there is a game to show.
       if (again && !this.room) return;
-      if (!this.isCast || this.screens.size || Date.now() - this.lastPlayed > 3600000) return;
+      if (!this.isCast || this.atHome || Date.now() - this.lastPlayed > 3600000) return;
       try {
         // On bad Wi-Fi the page is often still there, reconnecting or loading. Only start it afresh if that takes too long.
         await this.cast(Date.now() < this.waitUntil ? '--if-gone' : '--if-idle');
@@ -841,7 +846,7 @@ export function createGameServer() {
         if (msg.type === 'tv') {
           // Without a game it says where to start one, which is an address on the Wi-Fi.
           tv.screens.set(socket, outside ? null : joinOrigin(`http://${req.headers.host}`));
-          tv.puttingBack?.abort();
+          if (!outside) tv.puttingBack?.abort();
           tv.publish();
           tv.room?.publish();
           return;
@@ -887,7 +892,7 @@ export function createGameServer() {
           message: error instanceof RuleError ? error.message : "That didn't go through. Try again.",
         });
         // Someone outside who isn't in a game and keeps getting it wrong is guessing.
-        if (outside && !socket.member && !found) {
+        if (outside && !socket.member && !tv.admins.has(socket) && !found) {
           socket.strikes = (socket.strikes ?? 0) + 1;
           if (socket.strikes >= 8) socket.close(1008);
         }
